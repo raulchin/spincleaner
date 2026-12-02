@@ -1,0 +1,19 @@
+# SpinCleaner — instrucciones del proyecto
+## Objetivo
+Aplicación local de escritorio para encontrar, escuchar, comparar y gestionar duplicados musicales. Linux Mint primero; Windows y macOS después. Sin red, telemetría ni servidor.
+## Stack y arquitectura
+Tauri 2, Rust estable, React, TypeScript estricto, Vite, Tailwind, TanStack Table. Zustand solo si el estado lo justifica. Backend modular: domain, application, infrastructure, commands; módulos scanner, duplicates, metadata, playback, file_operations. Frontend por features. Contratos DTO serializables y errores tipados. No microservicios. No SQLite hasta justificar persistencia.
+## Requisitos
+- Selección de carpeta mediante diálogo nativo; recorrido recursivo configurable, sin seguir symlinks por defecto; errores por archivo no abortan todo el escaneo.
+- MP3, FLAC, WAV, OGG, M4A, AAC como formatos candidatos; comprobar soporte real de lectura y reproducción por formato y plataforma.
+- Escaneo cancelable y progreso por lotes; trabajo bloqueante fuera del hilo UI; concurrencia y memoria acotadas.
+- Agrupar tamaño y luego hash BLAKE3 completo en streaming; verificar bytes antes de operación destructiva si corresponde. Identificar hardlinks y no contabilizar su espacio dos veces.
+- Lofty para tags, duración, bitrate, sample rate y canales cuando disponibles. Valores faltantes explícitos. No inferir calidad real de bitrate solamente.
+- Coincidencias de metadatos separadas de exactas. Normalizar unicode, mayúsculas y espacios sin quitar Remix, Live, Extended, Intro, Radio Edit. Huella acústica posterior, nunca garantía de identidad.
+- Tabla agrupada, selección individual, rutas completas, copiar ruta, filtros, orden y estimación conservadora de espacio recuperable. Recomendación explicable, no selección destructiva automática.
+- Reproductor integrado: play/pause, stop, seek, volumen, duración, cambio de pista y errores. Un único audio activo. Evaluar Rodio/Symphonia y soporte real de codecs y seek; evitar cargar canción completa a memoria. Controles de UI invocan comandos Rust con IDs de sesión. Forma de onda opcional, no simularla.
+- Papelera del sistema con crate trash si compatible; confirmación explícita con rutas y cantidad, detener reproducción y liberar handles, validar identidad, ámbito y cambios desde escaneo; preservar al menos una copia por grupo exacto. No borrar permanentemente ni usar fallback rm. Reportar fallos parciales y actualizar resultados. Proteger rutas de bibliotecas DJ; mover puede romper referencias Rekordbox. No modificar sus bases de datos.
+## Calidad y seguridad
+Rust idiomático, Result y errores tipados, sin unwrap/expect en flujos de producción, sin unsafe salvo justificación aprobada. SOLID cuando aplique, KISS, DRY, YAGNI. Preferir funciones <25 líneas y archivos de lógica <250 líneas; justificar excepciones. Comentarios útiles en español, identificadores en inglés. Permisos Tauri mínimos, CSP restrictiva, sin acceso global al disco desde frontend. Backend valida rutas canónicas bajo raíz seleccionada, evita symlinks y traversal, revalida inmediatamente antes de operar y documenta riesgo TOCTOU residual. No ejecutar operaciones sobre música real en pruebas; usar tempdir y fixtures sintéticos.
+## Flujo obligatorio
+Leer AGENTS.md, docs/ROADMAP.md y docs/PROGRESS.md; inspeccionar repositorio antes de cambiar. Cargar skills pertinentes. Plan breve, implementar solo alcance solicitado, probar y actualizar progreso. No cambiar comportamiento existente sin aprobación; no instalar dependencias globales, no publicar, no hacer commits ni ejecutar borrados reales. Validar versiones y licencias de dependencias con documentación oficial; no inventar APIs. Ejecutar cargo fmt --check, cargo clippy --all-targets -- -D warnings, cargo test, y scripts frontend de lint, typecheck, test y build cuando existan. Informar comandos ejecutados, resultados reales, bloqueos y archivos modificados.
