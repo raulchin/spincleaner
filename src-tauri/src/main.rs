@@ -6,12 +6,29 @@
 
 use std::process::ExitCode;
 
+mod application;
+mod commands;
+mod domain;
+mod infrastructure;
+
+use application::scanner::Scanner;
+use commands::scanner::{scan_cancel, scan_start, scan_status};
+
 fn app_context() -> tauri::Context<tauri::Wry> {
     tauri::generate_context!()
 }
 
 fn main() -> ExitCode {
-    match tauri::Builder::default().run(app_context()) {
+    let result = tauri::Builder::default()
+        .manage(Scanner::default())
+        .plugin(tauri_plugin_dialog::init())
+        .invoke_handler(tauri::generate_handler![
+            scan_start,
+            scan_status,
+            scan_cancel
+        ])
+        .run(app_context());
+    match result {
         Ok(()) => ExitCode::SUCCESS,
         Err(error) => {
             eprintln!("No se pudo iniciar SpinCleaner: {error}");
@@ -26,7 +43,7 @@ mod tests {
     use tauri::utils::config::CapabilityEntry;
 
     #[test]
-    fn starts_with_one_window_and_no_frontend_privileges() {
+    fn only_local_main_window_can_invoke_the_scanner() {
         let context = app_context();
         let app = &context.config().app;
 
@@ -39,7 +56,15 @@ mod tests {
             panic!("Se esperaba una única capacidad explícita");
         };
         assert_eq!(capability.windows, ["main"]);
-        assert!(capability.permissions.is_empty());
+        let allowed: Vec<_> = capability
+            .permissions
+            .iter()
+            .map(|entry| entry.identifier().get())
+            .collect();
+        assert_eq!(
+            allowed,
+            ["allow-scan-start", "allow-scan-status", "allow-scan-cancel"]
+        );
         assert!(capability.remote.is_none());
     }
 
@@ -51,7 +76,11 @@ mod tests {
             None => panic!("Se esperaba una CSP de producción"),
         };
         assert!(policy.contains("default-src 'none'"));
-        assert!(!policy.contains("connect-src"));
+        assert!(
+            policy
+                .split(';')
+                .any(|directive| directive.trim() == "connect-src ipc: http://ipc.localhost")
+        );
         assert!(!policy.contains("unsafe-inline"));
     }
 }

@@ -1,0 +1,55 @@
+import { useState } from 'react'
+import { ScanDetails } from './ScanDetails'
+import { errorMessage, useScanner } from './useScanner'
+import type { ScanPhase } from './scannerApi'
+
+const messages: Record<ScanPhase, string> = {
+  running: 'Escaneando…',
+  cancelling: 'Cancelando…',
+  completed: 'Escaneo completado.',
+  cancelled: 'Escaneo cancelado. Se muestran resultados parciales.',
+  failed: 'El escaneo se interrumpió.',
+}
+
+export function ScannerPanel() {
+  const [recursive, setRecursive] = useState(true)
+  const { snapshot, selecting, cancelRequested, actionError, pollFailed, select, cancel } = useScanner()
+  const phase = snapshot?.phase
+  const active = phase === 'running' || phase === 'cancelling'
+  const cancelling = phase === 'cancelling' || (active && cancelRequested)
+  const busy = selecting || active
+
+  return (
+    <section className="scan-panel grid gap-4" aria-labelledby="scanner-title">
+      <h2 id="scanner-title">Escanear carpeta</h2>
+      <div className="scan-controls">
+        <button type="button" className="scan-button primary" aria-disabled={busy} onClick={() => { void select(recursive) }}>
+          Seleccionar carpeta
+        </button>
+        <label className="scan-option">
+          <input type="checkbox" checked={recursive} disabled={busy} onChange={event => setRecursive(event.target.checked)} />
+          Incluir subcarpetas
+        </label>
+        {active && <button type="button" className="scan-button" aria-disabled={cancelling} onClick={() => { void cancel() }}>
+          Cancelar escaneo
+        </button>}
+      </div>
+      <p className="description">Solo lectura. Se buscan extensiones de audio; no se verifica el contenido ni se detectan duplicados.</p>
+      <p role="status" className="scan-status">
+        {selecting ? 'Esperando la selección de carpeta…' : cancelling ? messages.cancelling : phase ? messages[phase] : ''}
+      </p>
+      {actionError && <p role="alert" className="scan-error">{actionError}</p>}
+      {pollFailed && <p role="alert" className="scan-error">No se pudo actualizar el progreso. Reintentando…</p>}
+      {snapshot && <div className="grid gap-4">
+        <p className="scan-path"><strong>Carpeta:</strong> <bdi>{snapshot.root}</bdi><br />
+          <span className="description">{snapshot.recursive ? 'Con subcarpetas' : 'Solo la carpeta seleccionada'}</span>
+        </p>
+        {active && <progress aria-label="Progreso del escaneo" />}
+        {snapshot.error && <p role="alert" className="scan-error">{errorMessage(snapshot.error)}</p>}
+        {phase === 'completed' && snapshot.report.candidates === 0 && <p>No se encontraron candidatos por extensión.</p>}
+        <ScanDetails report={snapshot.report} active={active} />
+      </div>}
+      {!snapshot && !selecting && <p className="description">Sin biblioteca seleccionada.</p>}
+    </section>
+  )
+}

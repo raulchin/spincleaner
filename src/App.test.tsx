@@ -24,12 +24,13 @@ describe('Pantalla inicial', () => {
     expect(document.activeElement).toBe(workspace)
   })
 
-  it('explica el estado vacío sin exponer controles de escaneo', () => {
+  it('muestra el selector en la biblioteca sin fingir actividad', () => {
     render(<App />)
 
-    const empty = screen.getByRole('region', { name: 'Sin biblioteca seleccionada' })
-    expect(within(empty).getByText('La selección de carpetas y el escaneo aún no están disponibles.')).toBeDefined()
-    expect(screen.queryByRole('button')).toBeNull()
+    const panel = screen.getByRole('region', { name: 'Escanear carpeta' })
+    expect(within(panel).getByText('Sin biblioteca seleccionada.')).toBeDefined()
+    expect(within(panel).getByRole('button', { name: 'Seleccionar carpeta' })).toBeDefined()
+    expect(within(panel).queryByRole('button', { name: 'Cancelar escaneo' })).toBeNull()
     expect(screen.queryByRole('progressbar')).toBeNull()
   })
 })

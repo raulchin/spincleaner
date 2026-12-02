@@ -23,13 +23,13 @@
       }
     ],
     "security": {
-      "csp": "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'",
+      "csp": "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; connect-src ipc: http://ipc.localhost; base-uri 'none'; form-action 'none'; frame-ancestors 'none'",
       "capabilities": [
         {
-          "identifier": "main-empty",
-          "description": "Ventana base sin permisos IPC.",
+          "identifier": "main-scanner",
+          "description": "Solo los comandos del escáner en la ventana local.",
           "windows": ["main"],
-          "permissions": []
+          "permissions": ["allow-scan-start", "allow-scan-status", "allow-scan-cancel"]
         }
       ]
     }

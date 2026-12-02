@@ -50,19 +50,43 @@ h1 {
   line-height: 1.15;
 }
 
-.description, .empty-message p { color: var(--muted); }
+.description { color: var(--muted); }
 
-.empty-state {
-  min-height: 20rem;
-  padding: 2.5rem 1.25rem;
+.scan-panel {
+  padding: clamp(1.25rem, 3vw, 2rem);
   border: 1px solid var(--line);
   border-radius: 1rem;
   background: #171a20;
-  text-align: center;
 }
 
-.empty-message { max-width: 23rem; }
-.empty-message h2 { font-size: 1.25rem; font-weight: 650; }
+.scan-panel h2 { font-size: 1.25rem; font-weight: 650; }
+.scan-controls, .scan-option { display: flex; align-items: center; gap: 0.75rem; }
+.scan-controls { flex-wrap: wrap; }
+.scan-option { min-height: 2.75rem; }
+.scan-option input, .scan-panel progress { accent-color: var(--accent); }
+
+.scan-button {
+  min-height: 2.75rem;
+  border: 1px solid #667482;
+  border-radius: 0.5rem;
+  padding: 0.5rem 0.875rem;
+  font-weight: 650;
+  cursor: pointer;
+}
+
+.scan-button.primary { color: #101115; background: var(--accent); border-color: var(--accent); }
+.scan-button[aria-disabled="true"] { opacity: 0.65; cursor: default; }
+.scan-status:empty { position: absolute; }
+.scan-error { color: #ffb7b1; }
+.scan-path, .scan-paths { overflow-wrap: anywhere; }
+.scan-panel progress { width: 100%; }
+.scan-panel summary { cursor: pointer; }
+.scan-paths { list-style: disc inside; margin-block-start: 0.5rem; }
+
+.scan-stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 11rem), 1fr)); gap: 0.75rem; }
+.scan-stats div { border: 1px solid var(--line); border-radius: 0.5rem; padding: 0.75rem; }
+.scan-stats dt { color: var(--muted); font-size: 0.875rem; }
+.scan-stats dd { font-size: 1.125rem; font-weight: 650; font-variant-numeric: tabular-nums; }
 
 .skip-link {
   position: fixed;
