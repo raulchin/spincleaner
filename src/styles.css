@@ -53,6 +53,7 @@ h1 {
 .description { color: var(--muted); }
 
 .scan-panel {
+  min-width: 0;
   padding: clamp(1.25rem, 3vw, 2rem);
   border: 1px solid var(--line);
   border-radius: 1rem;
@@ -87,6 +88,19 @@ h1 {
 .scan-stats div { border: 1px solid var(--line); border-radius: 0.5rem; padding: 0.75rem; }
 .scan-stats dt { color: var(--muted); font-size: 0.875rem; }
 .scan-stats dd { font-size: 1.125rem; font-weight: 650; font-variant-numeric: tabular-nums; }
+
+.match-set { min-width: 0; border-block-start: 1px solid var(--line); padding-block-start: 1rem; }
+.match-set h3 { font-weight: 700; }
+.match-field { background: #101115; border: 1px solid #667482; border-radius: 0.5rem; padding: 0.5rem; }
+.match-scroll { overflow-x: auto; }
+.match-table { width: 100%; border-collapse: collapse; text-align: start; }
+.match-table :is(th, td) { border-block-end: 1px solid var(--line); padding: 0.625rem; text-align: start; vertical-align: top; }
+.match-table td { overflow-wrap: anywhere; }
+.match-table th:nth-child(2) { width: 36%; }
+.match-group { background: #22332f; }
+.match-note { display: block; color: var(--accent); font-size: 0.8125rem; }
+.match-table input { accent-color: var(--accent); }
+.scan-button:disabled { opacity: 0.65; cursor: default; }
 
 .skip-link {
   position: fixed;

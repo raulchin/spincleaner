@@ -100,3 +100,72 @@ Estado inicial: ninguna fase implementada. Registrar fecha, fase, cambios, prueb
   instalaron los paquetes de sistema ausentes de la fase 1: no bloquearon
   el escáner Linux. No se validaron Windows/macOS. Fase 3 (duplicados)
   pendiente de nueva solicitud.
+
+## 2026-12-02 — Fase 3: duplicados y posibles coincidencias
+
+- Se mantuvo la sesión de escaneo de solo lectura y sus permisos IPC. Tras
+  recorrer la carpeta, se agrupan archivos físicos por tamaño y se calcula
+  BLAKE3 completo en bloques de 64 KiB solo en tamaños repetidos. En Unix
+  las rutas con el mismo dispositivo e inodo se representan una sola vez.
+  No se abren archivos desde una ruta enviada por la interfaz.
+- Lofty lee título, artista, duración, bitrate, frecuencia y canales, con
+  valores faltantes explícitos, sin carátulas y con límites de lectura.
+  Las coincidencias por etiquetas requieren artista y título; se aplica
+  normalización canónica Unicode, comparación sin distinción de mayúsculas
+  y colapso de espacios. Se conservan `Remix`, `Live`, `Extended`, `Intro`
+  y `Radio Edit`. Un grupo posible muestra solo una ruta por contenido
+  exacto conocido y no aporta ahorro.
+- Tablas TanStack separadas y paginadas (25 filas), con filtro por ruta,
+  artista o título, orden por grupo, selección individual sin acciones
+  destructivas, rutas completas y copia explícita. La referencia de los
+  exactos es la primera ruta en orden estable, no la de mayor bitrate.
+  No se copian automáticamente rutas que no se puedan representar en UTF-8.
+- El ahorro reserva una copia por grupo y excluye las entradas con enlaces
+  duros; el tamaño lógico se limita por los bloques asignados en Unix.
+  Es una estimación: no detecta extents compartidos, compresión del sistema
+  de archivos ni otros efectos de una operación futura.
+- Un trabajador y un archivo abierto para análisis a la vez. El índice
+  admite hasta 25.000 rutas o 16 MiB de nombres; se informan las omisiones.
+  Lofty tiene un presupuesto de 16 MiB leídos y 100.000 búsquedas por archivo,
+  4 MiB por asignación comprobada por la librería y 1 KiB por etiqueta
+  conservada. La cancelación es cooperativa; no fuerza el cierre de E/S
+  bloqueante y conserva el resultado de los archivos ya procesados.
+- Revalidación justo antes de leer: recorrido desde el descriptor autorizado
+  sin seguir enlaces, comprobación de identidad y metadatos antes y después de
+  leer, y reapertura del directorio padre para comprobar la entrada. En Unix
+  se usa apertura no bloqueante para reducir el riesgo ante sustituciones por
+  FIFO. Riesgo residual TOCTOU: un directorio abierto puede moverse, un archivo
+  puede cambiar tras la validación y las comprobaciones no son una instantánea
+  atómica. Nunca reutilizar estos resultados para autorizar una escritura.
+- Dependencias y licencias verificadas en los registros oficiales: BLAKE3
+  1.8.9 (CC0-1.0 o Apache-2.0 con/sin excepción LLVM), Lofty 0.25.5 y libc
+  0.2.191 (MIT o Apache-2.0), `unicode-normalization` 0.1.26 ((MIT o Apache-2.0)
+  y Unicode-3.0), `caseless` 0.2.2 y `@tanstack/react-table` 8.21.3 (MIT).
+  Lofty se compiló con sus características normales: la variante sin
+  compresión ID3v2 de 0.25.5 falla al compilar; no se modificó la dependencia.
+  El grafo Linux sigue declarando Rust 1.94 como mínimo máximo. Se verificó
+  con Linux Mint 22.2, Rust/Cargo 1.99.1, Node 24.12.0, GTK 3.24.41 y
+  WebKitGTK 2.52.3; sin instalar paquetes globales.
+- Pasaron `cargo fmt --check`, `cargo clippy --locked --all-targets -- -D warnings`
+  y `cargo test --locked` (27 aprobadas; una comprobación externa omitida por
+  defecto). `npm ci --no-audit --no-fund`, `npm run lint`, `npm run typecheck`,
+  `npm test` (10/10), `npm run build` y `git diff --check` pasaron; `npm audit
+  --audit-level=moderate` no notificó vulnerabilidades.
+- La prueba externa `SPINCLEANER_AUDIO_FIXTURES=<dir> cargo test --locked
+  reads_linux_format_fixtures -- --ignored --nocapture` pasó con muestras
+  sintéticas de GStreamer en `originals/` y copias separadas en `pairs/`:
+  MP3, FLAC, WAV, OGG/Vorbis, M4A/AAC y AAC/ADTS. Lofty devolvió frecuencia
+  y canales para las seis (el bitrate puede faltar). No se probó reproducción.
+- La compilación `npm run tauri -- build --debug --no-bundle -- --locked`
+  pasó. En la prueba nativa X11/AT-SPI (Xephyr), una carpeta sintética
+  produjo tablas separadas; la versión Remix no se agrupó y el grupo con
+  enlaces duros no sumó ahorro. Se comprobó la copia por teclado de una ruta
+  completa al portapapeles aislado de la prueba.
+- Prueba nativa de volumen con 30.000 archivos vacíos: 25.000 indexados
+  y hasheados, 5.000 omitidos con aviso y tabla paginada. Observación de
+  depuración: 6,40 s desde confirmar la carpeta hasta mostrar el resultado y
+  202,7 MiB de pico RSS del proceso principal (sin procesos WebKit). Mide
+  ese fixture y ese equipo; no es un benchmark sobre bibliotecas reales.
+- No se probó Windows ni macOS; los paquetes de sistema ausentes desde la
+  fase 1 no bloquearon Linux. No se usó música real, no se hicieron commits
+  y no se generaron instaladores. Fase 4 (audio) pendiente de nueva solicitud.

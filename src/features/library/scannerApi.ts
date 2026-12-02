@@ -1,8 +1,9 @@
 import { invoke } from '@tauri-apps/api/core'
+import type { DuplicateReport } from '../duplicates/types'
 
 export type ScanPhase = 'running' | 'cancelling' | 'completed' | 'cancelled' | 'failed'
 export type ScanError = 'busy' | 'unknownSession' | 'invalidFolder' | 'folderUnreadable' | 'internal'
-export type ScanWarningKind = 'permissionDenied' | 'changed' | 'depthLimit' | 'io'
+export type ScanWarningKind = 'permissionDenied' | 'changed' | 'depthLimit' | 'io' | 'metadataUnavailable'
 
 export interface ScanReport {
   filesSeen: number
@@ -13,6 +14,9 @@ export interface ScanReport {
   warningCount: number
   files: { path: string; sizeBytes: string }[]
   warnings: { path: string; kind: ScanWarningKind }[]
+  analysisTotal: number | null
+  analysisProcessed: number
+  duplicates: DuplicateReport | null
 }
 
 export interface ScanSnapshot {

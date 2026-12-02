@@ -1,19 +1,29 @@
 # SpinCleaner
 
-Aplicación de escritorio local para revisar duplicados musicales. La fase 2
-permite seleccionar una carpeta y recorrerla en modo de solo lectura, con
-progreso y cancelación. Todavía no detecta duplicados ni reproduce audio.
+Aplicación de escritorio local para revisar duplicados musicales. La fase 3
+detecta duplicados exactos y posibles coincidencias por metadatos sin
+modificar archivos. Todavía no reproduce audio ni envía archivos a la papelera.
 
 ## Escanear una carpeta
 
 En **Biblioteca**, elige si quieres incluir subcarpetas y pulsa **Seleccionar
 carpeta**. Se muestran los archivos revisados, los candidatos por extensión,
-su tamaño lógico y los avisos. No se lee el contenido de los archivos. Si
-cancelas un escaneo, se conservan los resultados parciales.
+su tamaño lógico y los avisos. Si cancelas, se conservan los resultados de los
+archivos ya procesados.
 
-Se omiten enlaces simbólicos. El total no incluye candidatos con enlaces
-duros y no representa espacio recuperable. La interfaz muestra hasta 100
-candidatos y 20 avisos por escaneo, sin truncar los conteos.
+- **Duplicados exactos:** mismo tamaño y hash BLAKE3 de todo el archivo.
+  La referencia sugerida es la primera ruta del grupo, no una valoración
+  de calidad. El ahorro es una estimación que reserva una copia y no
+  cuenta enlaces duros ni bytes no asignados de archivos dispersos.
+- **Posibles coincidencias:** mismo artista y título normalizados, sin
+  eliminar sufijos como `Remix` o `Live`. No prueban que dos pistas sean
+  iguales y no suman ahorro.
+
+Las tablas permiten filtrar por ruta, artista o título, ordenar los grupos,
+marcar archivos para revisión y copiar rutas completas. Marcar un archivo
+no ejecuta ninguna operación. Se omiten enlaces simbólicos y se avisa si
+el análisis alcanza su límite de 25.000 rutas o 16 MiB de nombres de ruta.
+No se deben usar los resultados como autorización para mover o borrar archivos.
 
 ## Desarrollo en Linux Mint
 

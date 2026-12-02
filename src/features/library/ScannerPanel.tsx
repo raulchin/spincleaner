@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { DuplicateResults } from '../duplicates/DuplicateResults'
 import { ScanDetails } from './ScanDetails'
 import { errorMessage, useScanner } from './useScanner'
 import type { ScanPhase } from './scannerApi'
@@ -34,7 +35,7 @@ export function ScannerPanel() {
           Cancelar escaneo
         </button>}
       </div>
-      <p className="description">Solo lectura. Se buscan extensiones de audio; no se verifica el contenido ni se detectan duplicados.</p>
+      <p className="description">Solo lectura. Los duplicados exactos y las posibles coincidencias por etiquetas se muestran por separado.</p>
       <p role="status" className="scan-status">
         {selecting ? 'Esperando la selección de carpeta…' : cancelling ? messages.cancelling : phase ? messages[phase] : ''}
       </p>
@@ -45,9 +46,14 @@ export function ScannerPanel() {
           <span className="description">{snapshot.recursive ? 'Con subcarpetas' : 'Solo la carpeta seleccionada'}</span>
         </p>
         {active && <progress aria-label="Progreso del escaneo" />}
+        {active && snapshot.report.analysisTotal !== null && <p>
+          Analizando archivos: {snapshot.report.analysisProcessed} de {snapshot.report.analysisTotal}.
+        </p>}
         {snapshot.error && <p role="alert" className="scan-error">{errorMessage(snapshot.error)}</p>}
         {phase === 'completed' && snapshot.report.candidates === 0 && <p>No se encontraron candidatos por extensión.</p>}
         <ScanDetails report={snapshot.report} active={active} />
+        {!active && snapshot.report.duplicates &&
+          <DuplicateResults key={snapshot.id} root={snapshot.root} report={snapshot.report.duplicates} />}
       </div>}
       {!snapshot && !selecting && <p className="description">Sin biblioteca seleccionada.</p>}
     </section>

@@ -7,6 +7,7 @@ const warnings: Record<ScanWarningKind, string> = {
   changed: 'La entrada desapareció o cambió durante el recorrido',
   depthLimit: 'Límite de profundidad alcanzado',
   io: 'No se pudo leer la entrada',
+  metadataUnavailable: 'No se pudieron leer los metadatos del archivo',
 }
 
 export function ScanDetails({ report, active }: { report: ScanReport; active: boolean }) {
@@ -33,7 +34,7 @@ function ScanSamples({ report }: { report: ScanReport }) {
       {report.hardlinkEntries > 0 &&
         <p className="description">{integer.format(report.hardlinkEntries)} candidatos con enlaces duros excluidos del tamaño total.</p>}
       {report.candidates > 0 && <details>
-        <summary>Candidatos ({report.files.length} de {integer.format(report.candidates)})</summary>
+        <summary>Archivos por extensión ({report.files.length} de {integer.format(report.candidates)})</summary>
         <ul className="scan-paths">
           {report.files.map(({ path, sizeBytes }, index) => <li key={index}><bdi>{path}</bdi> — {sizeOf(sizeBytes)}</li>)}
         </ul>

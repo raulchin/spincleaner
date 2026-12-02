@@ -1,0 +1,79 @@
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import { DuplicateResults } from './DuplicateResults'
+import type { DuplicateReport, MatchFile } from './types'
+
+afterEach(() => {
+  cleanup()
+})
+
+function match(id: number, path: string, title: string | null = null): MatchFile {
+  return {
+    id, path, copyable: true, sizeBytes: '3', hardlinked: false,
+    metadata: { title, artist: null, durationMs: null, bitrateKbps: null, sampleRateHz: null, channels: null },
+  }
+}
+
+const report: DuplicateReport = {
+  separator: '/', rootCopyable: true, indexed: 6, analyzed: 6, omitted: 1, aliases: 1, hashed: 5, recoverableBytes: '3',
+  exact: [{ files: [match(1, 'a.wav'), match(2, 'set/b.wav')], recoverableBytes: '3' }],
+  possible: [{ files: [match(1, 'a.wav', 'Café'), match(3, 'c.wav', 'CAFÉ')] }],
+}
+
+function sections() {
+  return {
+    exact: within(screen.getByRole('region', { name: 'Duplicados exactos' })),
+    possible: within(screen.getByRole('region', { name: 'Posibles coincidencias por metadatos' })),
+  }
+}
+
+describe('Resultados de coincidencias', () => {
+  it('separa tablas, no preselecciona y solo estima ahorro en exactos', () => {
+    render(<DuplicateResults root="/fixture" report={report} />)
+    const { exact, possible } = sections()
+
+    expect(exact.getByText('/fixture/set/b.wav')).toBeDefined()
+    expect(possible.getByText('/fixture/c.wav')).toBeDefined()
+    expect(possible.queryByText('/fixture/set/b.wav')).toBeNull()
+    expect(exact.getByText(/Ahorro estimado: 3 bytes/)).toBeDefined()
+    expect(possible.queryByText(/Ahorro estimado:/)).toBeNull()
+    expect(exact.getAllByRole<HTMLInputElement>('checkbox').every(input => !input.checked)).toBe(true)
+    expect(screen.getByText(/1 omitidas/)).toBeDefined()
+  })
+
+  it('filtra por etiquetas normalizadas y mantiene la selección de cada tabla independiente', () => {
+    render(<DuplicateResults root="/fixture" report={report} />)
+    const { exact, possible } = sections()
+    fireEvent.click(exact.getByRole('checkbox', { name: 'Seleccionar /fixture/a.wav' }))
+    expect(possible.getByRole<HTMLInputElement>('checkbox', { name: 'Seleccionar /fixture/a.wav' }).checked).toBe(false)
+
+    fireEvent.change(possible.getByRole('searchbox'), { target: { value: 'Cafe\u0301' } })
+    expect(possible.getAllByRole('checkbox')).toHaveLength(2)
+    fireEvent.change(possible.getByRole('searchbox'), { target: { value: 'archivo inexistente' } })
+    expect(possible.getByText('Ningún archivo coincide con el filtro.')).toBeDefined()
+    expect(exact.getAllByRole('checkbox')).toHaveLength(2)
+  })
+
+  it('ordena grupos, pagina filas y copia solo cuando se solicita', async () => {
+    const writeText = vi.fn<(text: string) => Promise<void>>().mockResolvedValue(undefined)
+    const clipboard = navigator.clipboard
+    Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { writeText } })
+    try {
+      const many = Array.from({ length: 27 }, (_, index) => match(index + 30, `track-${index}.wav`))
+      render(<DuplicateResults root="/fixture/" report={{
+        ...report, exact: [...report.exact, { files: many, recoverableBytes: '3' }],
+      }} />)
+      const { exact } = sections()
+      expect(exact.getAllByRole('checkbox')).toHaveLength(25)
+      fireEvent.change(exact.getByRole('combobox'), { target: { value: 'groupSize' } })
+      expect(exact.getAllByRole('checkbox')[0]?.getAttribute('aria-label')).toBe('Seleccionar /fixture/track-0.wav')
+      expect(writeText).not.toHaveBeenCalled()
+      fireEvent.click(exact.getByRole('button', { name: 'Copiar ruta: /fixture/track-0.wav' }))
+      await waitFor(() => expect(writeText).toHaveBeenCalledExactlyOnceWith('/fixture/track-0.wav'))
+      fireEvent.click(exact.getByRole('button', { name: 'Siguiente' }))
+      expect(exact.getAllByRole('checkbox')).toHaveLength(4)
+    } finally {
+      Object.defineProperty(navigator, 'clipboard', { configurable: true, value: clipboard })
+    }
+  })
+})

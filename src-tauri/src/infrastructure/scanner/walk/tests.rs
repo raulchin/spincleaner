@@ -106,15 +106,12 @@ fn preview_is_bounded_without_truncating_counts() {
     .unwrap();
     assert_eq!(report.files.len(), FILE_PREVIEW_LIMIT);
     assert_eq!(report.candidates, (FILE_PREVIEW_LIMIT + 2) as u64);
-    for _ in 0..(WARNING_PREVIEW_LIMIT + 5) {
-        warn(
-            &mut report,
-            Path::new("unreadable"),
-            WarningKind::PermissionDenied,
-        );
+    let warnings_before = report.warning_count;
+    for _ in 0..25 {
+        report.warn(Path::new("unreadable"), WarningKind::PermissionDenied);
     }
-    assert_eq!(report.warnings.len(), WARNING_PREVIEW_LIMIT);
-    assert_eq!(report.warning_count, (WARNING_PREVIEW_LIMIT + 5) as u64);
+    assert_eq!(report.warnings.len(), 20);
+    assert_eq!(report.warning_count, warnings_before + 25);
 }
 
 #[test]
@@ -126,10 +123,11 @@ fn deleted_candidate_reports_its_path_and_processing_can_continue() {
     let frame = Frame::new(root.dir, PathBuf::new()).unwrap();
     fs::remove_file(tree.path().join("removed.mp3")).unwrap();
 
-    let mut report = ScanReport::default();
+    let mut walk = Walk::default();
     for name in ["removed.mp3", "kept.ogg"].map(Path::new) {
-        visit_file(&frame, name, name, &mut report);
+        visit_file(&frame, name, name, &mut walk);
     }
+    let report = walk.report;
     assert_eq!((report.candidates, report.warning_count), (1, 1));
     assert_eq!(report.warnings[0].path, "removed.mp3");
     assert_eq!(report.warnings[0].kind, WarningKind::Changed);
@@ -199,9 +197,14 @@ fn a_directory_without_read_permission_does_not_abort_the_scan() {
     // Algunos entornos de pruebas ejecutan Cargo como root.
     if access_is_denied {
         let report = result.unwrap();
-        assert_eq!((report.candidates, report.warning_count), (1, 1));
-        assert_eq!(report.warnings[0].path, "blocked");
-        assert_eq!(report.warnings[0].kind, WarningKind::PermissionDenied);
+        assert_eq!(report.candidates, 1);
+        assert!(
+            report
+                .warnings
+                .iter()
+                .any(|warning| warning.path == "blocked"
+                    && warning.kind == WarningKind::PermissionDenied)
+        );
     }
 }
 

@@ -71,11 +71,11 @@ fn start_worker(
 }
 
 #[tauri::command]
-pub fn scan_status(state: State<'_, Scanner>, id: u32) -> Result<ScanSnapshot, ScanError> {
+pub async fn scan_status(state: State<'_, Scanner>, id: u32) -> Result<ScanSnapshot, ScanError> {
     state.status(id)
 }
 
 #[tauri::command]
-pub fn scan_cancel(state: State<'_, Scanner>, id: u32) -> Result<ScanSnapshot, ScanError> {
+pub async fn scan_cancel(state: State<'_, Scanner>, id: u32) -> Result<ScanSnapshot, ScanError> {
     state.cancel(id)
 }

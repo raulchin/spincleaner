@@ -15,6 +15,7 @@ const report: ScanReport = {
   bytesWithoutHardlinks: '5', warningCount: 1,
   files: [{ path: 'demo.MP3', sizeBytes: '5' }],
   warnings: [{ path: 'privada', kind: 'permissionDenied' }],
+  analysisTotal: null, analysisProcessed: 0, duplicates: null,
 }
 const running: ScanSnapshot = {
   id: 42, root: '/tmp/scanner-fixture', recursive: false, phase: 'running',

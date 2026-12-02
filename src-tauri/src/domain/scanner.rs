@@ -1,6 +1,8 @@
-use std::{io, path::Path};
+use std::{io, path::Path, sync::Arc};
 
 use serde::{Serialize, Serializer};
+
+use super::duplicates::DuplicateReport;
 
 pub fn is_audio_candidate(path: &Path) -> bool {
     path.extension()
@@ -45,6 +47,7 @@ pub enum WarningKind {
     Changed,
     DepthLimit,
     Io,
+    MetadataUnavailable,
 }
 
 impl From<io::Error> for WarningKind {
@@ -72,11 +75,14 @@ pub struct AudioSample {
     pub size_bytes: u64,
 }
 
-fn serialize_size<S: Serializer>(size: &u64, serializer: S) -> Result<S::Ok, S::Error> {
+pub(super) fn serialize_size<S: Serializer>(size: &u64, serializer: S) -> Result<S::Ok, S::Error> {
     serializer.collect_str(size)
 }
 
-fn serialize_total<S: Serializer>(size: &Option<u64>, serializer: S) -> Result<S::Ok, S::Error> {
+pub(super) fn serialize_total<S: Serializer>(
+    size: &Option<u64>,
+    serializer: S,
+) -> Result<S::Ok, S::Error> {
     match size {
         Some(value) => serialize_size(value, serializer),
         None => serializer.serialize_none(),
@@ -95,6 +101,9 @@ pub struct ScanReport {
     pub warning_count: u64,
     pub files: Vec<AudioSample>,
     pub warnings: Vec<ScanWarning>,
+    pub analysis_total: Option<usize>,
+    pub analysis_processed: usize,
+    pub duplicates: Option<Arc<DuplicateReport>>,
 }
 
 impl Default for ScanReport {
@@ -108,6 +117,26 @@ impl Default for ScanReport {
             warning_count: 0,
             files: Vec::new(),
             warnings: Vec::new(),
+            analysis_total: None,
+            analysis_processed: 0,
+            duplicates: None,
+        }
+    }
+}
+
+impl ScanReport {
+    pub fn warn(&mut self, path: &Path, kind: WarningKind) {
+        self.warning_count += 1;
+        if self.warnings.len() < 20 {
+            let path = if path.as_os_str().is_empty() {
+                Path::new(".")
+            } else {
+                path
+            };
+            self.warnings.push(ScanWarning {
+                path: path.to_string_lossy().into_owned(),
+                kind,
+            });
         }
     }
 }

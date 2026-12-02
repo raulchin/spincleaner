@@ -9,13 +9,13 @@ use cap_fs_ext::DirExt;
 use cap_std::fs::{Dir, DirEntry, Metadata, ReadDir};
 
 use super::AuthorizedRoot;
-use crate::domain::scanner::{
-    AudioSample, ScanError, ScanReport, ScanWarning, WarningKind, is_audio_candidate,
+use crate::{
+    domain::scanner::{AudioSample, ScanError, ScanReport, WarningKind, is_audio_candidate},
+    infrastructure::duplicates::Inventory,
 };
 
 const MAX_DEPTH: usize = 64;
 const FILE_PREVIEW_LIMIT: usize = 100;
-const WARNING_PREVIEW_LIMIT: usize = 20;
 const PROGRESS_INTERVAL: Duration = Duration::from_millis(200);
 
 struct Frame {
@@ -35,6 +35,12 @@ impl Frame {
     }
 }
 
+#[derive(Default)]
+struct Walk {
+    report: ScanReport,
+    inventory: Inventory,
+}
+
 pub fn scan(
     root: AuthorizedRoot,
     recursive: bool,
@@ -51,35 +57,50 @@ fn scan_at_interval(
     interval: Duration,
     mut publish: impl FnMut(&ScanReport),
 ) -> Result<ScanReport, ScanError> {
-    let mut report = ScanReport::default();
+    let mut walk = Walk::default();
     if cancelled.load(Ordering::Relaxed) {
-        return Ok(report);
+        return Ok(walk.report);
     }
-    let top = Frame::new(root.dir, PathBuf::new()).map_err(|_| ScanError::FolderUnreadable)?;
+    let dir = root
+        .dir
+        .try_clone()
+        .map_err(|_| ScanError::FolderUnreadable)?;
+    let top = Frame::new(dir, PathBuf::new()).map_err(|_| ScanError::FolderUnreadable)?;
     let mut stack = vec![top];
     let mut last_progress = Instant::now();
-    while !cancelled.load(Ordering::Relaxed) && !stack.is_empty() {
-        advance(&mut stack, recursive, &mut report);
+    let mut progress = |report: &ScanReport| {
         if last_progress.elapsed() >= interval {
-            publish(&report);
+            publish(report);
             last_progress = Instant::now();
         }
+    };
+    while !cancelled.load(Ordering::Relaxed) && !stack.is_empty() {
+        advance(&mut stack, recursive, &mut walk);
+        progress(&walk.report);
     }
-    Ok(report)
+    drop(stack);
+    walk.inventory.analyze(
+        &root.dir,
+        root.path.to_str().is_some(),
+        cancelled,
+        &mut walk.report,
+        progress,
+    );
+    Ok(walk.report)
 }
 
-fn advance(stack: &mut Vec<Frame>, recursive: bool, report: &mut ScanReport) {
+fn advance(stack: &mut Vec<Frame>, recursive: bool, walk: &mut Walk) {
     let depth = stack.len() - 1;
     let Some(frame) = stack.last_mut() else {
         return;
     };
     match frame.entries.next() {
         Some(Ok(entry)) => {
-            if let Some(child) = visit(frame, entry, recursive, depth, report) {
+            if let Some(child) = visit(frame, entry, recursive, depth, walk) {
                 stack.push(child);
             }
         }
-        Some(Err(error)) => warn(report, &frame.relative, error.into()),
+        Some(Err(error)) => walk.report.warn(&frame.relative, error.into()),
         None => {
             stack.pop();
         }
@@ -91,7 +112,7 @@ fn visit(
     entry: DirEntry,
     recursive: bool,
     depth: usize,
-    report: &mut ScanReport,
+    walk: &mut Walk,
 ) -> Option<Frame> {
     let name = entry.file_name();
     let name = Path::new(&name);
@@ -100,18 +121,18 @@ fn visit(
         (components.next(), components.next()),
         (Some(Component::Normal(_)), None)
     ) {
-        warn(report, &frame.relative, WarningKind::Io);
+        walk.report.warn(&frame.relative, WarningKind::Io);
         return None;
     }
     let relative = frame.relative.join(name);
     match entry.file_type() {
-        Ok(kind) if kind.is_symlink() => report.symlinks_skipped += 1,
+        Ok(kind) if kind.is_symlink() => walk.report.symlinks_skipped += 1,
         Ok(kind) if kind.is_dir() && recursive => {
-            return descend(frame, name, relative, depth, report);
+            return descend(frame, name, relative, depth, &mut walk.report);
         }
-        Ok(kind) if kind.is_file() => visit_file(frame, name, &relative, report),
+        Ok(kind) if kind.is_file() => visit_file(frame, name, &relative, walk),
         Ok(_) => {}
-        Err(error) => warn(report, &relative, error.into()),
+        Err(error) => walk.report.warn(&relative, error.into()),
     }
     None
 }
@@ -124,7 +145,7 @@ fn descend(
     report: &mut ScanReport,
 ) -> Option<Frame> {
     if depth >= MAX_DEPTH {
-        warn(report, &relative, WarningKind::DepthLimit);
+        report.warn(&relative, WarningKind::DepthLimit);
         return None;
     }
     match frame
@@ -134,23 +155,26 @@ fn descend(
     {
         Ok(child) => Some(child),
         Err(error) => {
-            warn(report, &relative, error.into());
+            report.warn(&relative, error.into());
             None
         }
     }
 }
 
-fn visit_file(frame: &Frame, name: &Path, relative: &Path, report: &mut ScanReport) {
-    report.files_seen += 1;
+fn visit_file(frame: &Frame, name: &Path, relative: &Path, walk: &mut Walk) {
+    walk.report.files_seen += 1;
     if !is_audio_candidate(name) {
         return;
     }
 
     // Revalidación junto al descriptor del padre: ni el enlace ni su destino se abren.
     match frame.dir.symlink_metadata(name) {
-        Ok(meta) if meta.is_file() => record_file(report, relative, &meta),
-        Ok(_) => warn(report, relative, WarningKind::Changed),
-        Err(error) => warn(report, relative, error.into()),
+        Ok(meta) if meta.is_file() => {
+            record_file(&mut walk.report, relative, &meta);
+            walk.inventory.record(relative, &meta);
+        }
+        Ok(_) => walk.report.warn(relative, WarningKind::Changed),
+        Err(error) => walk.report.warn(relative, error.into()),
     }
 }
 
@@ -170,21 +194,6 @@ fn record_file(report: &mut ScanReport, relative: &Path, metadata: &Metadata) {
         } else if let Some(bytes) = &mut report.bytes_without_hardlinks {
             *bytes = bytes.saturating_add(metadata.len());
         }
-    }
-}
-
-fn warn(report: &mut ScanReport, path: &Path, kind: WarningKind) {
-    report.warning_count += 1;
-    if report.warnings.len() < WARNING_PREVIEW_LIMIT {
-        let path = if path.as_os_str().is_empty() {
-            Path::new(".")
-        } else {
-            path
-        };
-        report.warnings.push(ScanWarning {
-            path: path.to_string_lossy().into_owned(),
-            kind,
-        });
     }
 }
 
