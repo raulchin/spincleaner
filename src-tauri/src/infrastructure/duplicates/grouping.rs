@@ -3,7 +3,9 @@ use std::{
     path::MAIN_SEPARATOR,
 };
 
-use crate::domain::duplicates::{DuplicateReport, ExactGroup, MetadataGroup};
+use crate::domain::duplicates::{
+    DuplicateReport, ExactGroup, MetadataGroup, minimum_recoverable_bytes,
+};
 
 use super::Analyzed;
 
@@ -60,14 +62,7 @@ fn exact_groups(rows: &[Analyzed]) -> Vec<ExactGroup> {
 
 fn estimate(group: &[&Analyzed]) -> Option<u64> {
     // Reservar la mayor contribución da el menor ahorro sin elegir qué archivo conservar.
-    let mut keep = 0_u64;
-    let mut surplus = 0_u64;
-    for file in group {
-        let eligible = file.eligible_bytes?;
-        surplus = surplus.saturating_add(eligible.min(keep));
-        keep = keep.max(eligible);
-    }
-    Some(surplus)
+    minimum_recoverable_bytes(group.iter().map(|file| file.eligible_bytes))
 }
 
 fn possible_groups(rows: &[Analyzed]) -> Vec<MetadataGroup> {

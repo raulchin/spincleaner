@@ -12,7 +12,7 @@ export interface ScanReport {
   hardlinkEntries: number
   bytesWithoutHardlinks: string | null
   warningCount: number
-  files: { path: string; sizeBytes: string }[]
+  files: { path: string; sizeBytes: string; trackId: number | null }[]
   warnings: { path: string; kind: ScanWarningKind }[]
   analysisTotal: number | null
   analysisProcessed: number
@@ -26,6 +26,7 @@ export interface ScanSnapshot {
   phase: ScanPhase
   report: ScanReport
   error: ScanError | null
+  trashAvailable: boolean
 }
 
 export const startScan = (recursive: boolean) =>

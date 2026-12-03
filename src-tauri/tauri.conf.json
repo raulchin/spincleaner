@@ -19,6 +19,7 @@
         "height": 680,
         "minWidth": 480,
         "minHeight": 420,
+        "decorations": false,
         "dragDropEnabled": false
       }
     ],
@@ -27,9 +28,19 @@
       "capabilities": [
         {
           "identifier": "main-scanner",
-          "description": "Solo los comandos del escáner en la ventana local.",
+          "description": "Comandos del escáner, reproductor, gestión de archivos y barra de título en la ventana local.",
           "windows": ["main"],
-          "permissions": ["allow-scan-start", "allow-scan-status", "allow-scan-cancel"]
+          "permissions": [
+            "allow-scan-start", "allow-scan-status", "allow-scan-cancel",
+            "allow-playback-watch", "allow-playback-load", "allow-playback-control",
+            "allow-trash-preview", "allow-trash-apply", "allow-trash-discard",
+            "allow-file-open-location",
+            "core:window:allow-close",
+            "core:window:allow-minimize",
+            "core:window:allow-toggle-maximize",
+            "core:window:allow-start-dragging",
+            "core:window:allow-internal-toggle-maximize"
+          ]
         }
       ]
     }

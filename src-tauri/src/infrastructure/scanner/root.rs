@@ -14,6 +14,14 @@ pub struct AuthorizedRoot {
 }
 
 impl AuthorizedRoot {
+    pub fn directory(&self) -> &Dir {
+        &self.dir
+    }
+
+    pub fn path(&self) -> &Path {
+        &self.path
+    }
+
     pub fn open(selected: &Path) -> Result<Self, ScanError> {
         if !selected.is_absolute() || selected.components().any(|p| p == Component::ParentDir) {
             return Err(ScanError::InvalidFolder);
@@ -32,6 +40,20 @@ impl AuthorizedRoot {
 
     pub fn label(&self) -> String {
         self.path.to_string_lossy().into_owned()
+    }
+
+    pub fn reopen(&self) -> Result<Self, ScanError> {
+        let current = Self::open(&self.path)?;
+        #[cfg(unix)]
+        {
+            use cap_std::fs::MetadataExt;
+            let before = self.dir.dir_metadata().map_err(root_error)?;
+            let after = current.dir.dir_metadata().map_err(root_error)?;
+            if (before.dev(), before.ino()) != (after.dev(), after.ino()) {
+                return Err(ScanError::InvalidFolder);
+            }
+        }
+        Ok(current)
     }
 }
 

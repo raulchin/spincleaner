@@ -1,4 +1,5 @@
 import type { ScanReport, ScanWarningKind } from './scannerApi'
+import { TrackButton } from '../playback/TrackButton'
 
 const integer = new Intl.NumberFormat('es')
 const sizeOf = (bytes: string) => `${integer.format(BigInt(bytes))} bytes`
@@ -10,7 +11,7 @@ const warnings: Record<ScanWarningKind, string> = {
   metadataUnavailable: 'No se pudieron leer los metadatos del archivo',
 }
 
-export function ScanDetails({ report, active }: { report: ScanReport; active: boolean }) {
+export function ScanDetails({ report, active, scanId }: { report: ScanReport; active: boolean; scanId: number }) {
   return (
     <>
       <dl className="scan-stats">
@@ -23,12 +24,12 @@ export function ScanDetails({ report, active }: { report: ScanReport; active: bo
           <dd>{report.bytesWithoutHardlinks === null ? 'No disponible' : sizeOf(report.bytesWithoutHardlinks)}</dd>
         </div>
       </dl>
-      {!active && <ScanSamples report={report} />}
+      {!active && <ScanSamples report={report} scanId={scanId} />}
     </>
   )
 }
 
-function ScanSamples({ report }: { report: ScanReport }) {
+function ScanSamples({ report, scanId }: { report: ScanReport; scanId: number }) {
   return (
     <>
       {report.hardlinkEntries > 0 &&
@@ -36,7 +37,10 @@ function ScanSamples({ report }: { report: ScanReport }) {
       {report.candidates > 0 && <details>
         <summary>Archivos por extensión ({report.files.length} de {integer.format(report.candidates)})</summary>
         <ul className="scan-paths">
-          {report.files.map(({ path, sizeBytes }, index) => <li key={index}><bdi>{path}</bdi> — {sizeOf(sizeBytes)}</li>)}
+          {report.files.map(({ path, sizeBytes, trackId }, index) => <li key={index}>
+            <bdi>{path}</bdi> — {sizeOf(sizeBytes)}{' '}
+            {trackId !== null && <TrackButton scanId={scanId} fileId={trackId} path={path} />}
+          </li>)}
         </ul>
       </details>}
       {report.warningCount > 0 && <details>

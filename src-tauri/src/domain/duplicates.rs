@@ -42,7 +42,7 @@ pub struct MatchFile {
     pub metadata: AudioMetadata,
 }
 
-#[derive(Debug, Serialize)]
+#[derive(Clone, Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct ExactGroup {
     pub files: Vec<MatchFile>,
@@ -50,13 +50,13 @@ pub struct ExactGroup {
     pub recoverable_bytes: Option<u64>,
 }
 
-#[derive(Debug, Serialize)]
+#[derive(Clone, Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct MetadataGroup {
     pub files: Vec<MatchFile>,
 }
 
-#[derive(Debug, Serialize)]
+#[derive(Clone, Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct DuplicateReport {
     pub separator: char,
@@ -70,4 +70,15 @@ pub struct DuplicateReport {
     pub possible: Vec<MetadataGroup>,
     #[serde(serialize_with = "serialize_total")]
     pub recoverable_bytes: Option<u64>,
+}
+
+pub fn minimum_recoverable_bytes(values: impl IntoIterator<Item = Option<u64>>) -> Option<u64> {
+    let mut keep = 0_u64;
+    let mut surplus = 0_u64;
+    for bytes in values {
+        let bytes = bytes?;
+        surplus = surplus.saturating_add(bytes.min(keep));
+        keep = keep.max(bytes);
+    }
+    Some(surplus)
 }

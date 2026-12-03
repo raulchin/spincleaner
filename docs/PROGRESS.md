@@ -169,3 +169,305 @@ Estado inicial: ninguna fase implementada. Registrar fecha, fase, cambios, prueb
 - No se probó Windows ni macOS; los paquetes de sistema ausentes desde la
   fase 1 no bloquearon Linux. No se usó música real, no se hicieron commits
   y no se generaron instaladores. Fase 4 (audio) pendiente de nueva solicitud.
+
+## 2026-12-02 — Fase 4: reproductor integrado
+
+- Se empezó por el spike reproducible de [`PLAYBACK.md`](PLAYBACK.md).
+  Rodio 0.23.0 y Symphonia 0.5.5 decodificaron muestras sintéticas de
+  MP3, FLAC, WAV/PCM, OGG/Vorbis, M4A/AAC y AAC/ADTS. Los cinco últimos
+  alcanzaron los tramos esperados en saltos hacia delante y atrás.
+  En MP3 VBR el salto informó éxito pero no llegó al tramo de tono:
+  se mantiene la reproducción y se desactiva la búsqueda para MP3.
+- Prerrequisitos: Linux Mint 22.2, Rust/Cargo 1.99.1, Node 24.12.0,
+  WebKitGTK 2.52.3, ALSA 1.2.11 (`libasound2-dev` ya instalado), CPAL 0.18.2
+  y PipeWire 1.0.5. El grafo Linux mantiene Rust 1.94 como mínimo declarado.
+  Licencias verificadas en los registros oficiales: Rodio MIT o Apache-2.0,
+  Symphonia MPL-2.0, CPAL Apache-2.0. GStreamer 1.24.2 solo se usó para
+  generar las muestras. La salida predeterminada consumió PCM silencioso.
+- El reproductor Rust tiene un único propietario del audio, cola de ocho
+  comandos y eventos por un canal Tauri local. Durante la reproducción
+  publica la posición como máximo cada 125 ms, además de las transiciones.
+  Lee desde un descriptor con búfer; no transfiere audio por IPC ni carga
+  la canción completa en memoria. La barra fija ofrece play/pausa, detener,
+  búsqueda cuando está disponible, volumen, duración y errores.
+- El escáner entrega IDs de pistas verificadas; el backend conserva sus
+  rutas y huellas de identidad. El frontend no puede abrir rutas. Cargar,
+  reiniciar y buscar revalidan desde la raíz; cambiar de sesión de escaneo
+  revoca el catálogo anterior. No se amplió la CSP; solo se añadieron tres
+  permisos para el reproductor en la ventana local. El riesgo residual
+  TOCTOU y los límites de E/S están documentados en `PLAYBACK.md`.
+- Pasaron `cargo fmt --check`, `cargo clippy --locked --all-targets -- -D warnings`
+  y `cargo test --locked` (32 aprobadas; tres omitidas por defecto). Las dos
+  pruebas opcionales de esta fase pasaron al ejecutarlas por separado:
+  los seis fixtures con la política de búsqueda de producción, y ALSA con
+  silencio sintético, pausa, búsqueda, volumen, cambio de pista, fin,
+  reinicio, parada y liberación de descriptores verificada en `/proc/self/fd`.
+  Con ambos directorios de fixtures, `cargo test --locked -- --ignored`
+  también pasó las tres opcionales, incluida la de metadatos de fase 3.
+- Pasaron `npm run lint`, `npm run typecheck`, `npm test` (13/13),
+  `npm run build` y `git diff --check`. `npm audit --audit-level=moderate`
+  no notificó vulnerabilidades. Compilación nativa con
+  `npm run tauri -- build --debug --no-bundle -- --locked` aprobada.
+- Prueba nativa X11/AT-SPI (Xephyr) con la aplicación integrada: WAV mostró
+  duración y búsqueda y respondió a reproducción, pausa y parada; MP3
+  reprodujo con búsqueda desactivada y un OGG inválido mostró el error de
+  formato no compatible. Solo se usaron muestras sintéticas silenciosas.
+- Sin música real ni instalaciones globales; no se validó audio en
+  Windows/macOS. Fase 5 (papelera) pendiente de nueva solicitud.
+
+## 2026-12-02 — Corrección visual de la fase 4
+
+- Se reprodujo en la sesión Cinnamon/X11 de Linux Mint 22.2 con WebKitGTK
+  2.52.3: el reproductor aparecía, pero la zona de biblioteca no se pintaba
+  por completo. Desactivar DMABUF o la composición acelerada no corrigió
+  la disposición original en las comprobaciones.
+- `src/App.tsx` y `src/styles.css` devuelven el desplazamiento al documento
+  y anclan el reproductor abajo con `position: sticky`. No se cambió la
+  aceleración gráfica, los permisos, el escáner ni el motor de audio.
+- Prueba visual nativa A/B, a 1080 × 680 y sin interacción con el puntero:
+  tres arranques consecutivos del binario anterior dejaron el encabezado y
+  la biblioteca sin pintar; tres arranques de la versión corregida
+  mostraron ambos y el reproductor. A 480 × 420, AvPág reveló el selector
+  sin desplazar la barra inferior.
+- Pasaron `npm run lint`, `npm run typecheck`, `npm test` (13/13),
+  `npm run build`, `cargo fmt --check`, `cargo clippy --locked --all-targets
+  -- -D warnings` y `cargo test --locked` (32 aprobadas, 3 opcionales
+  omitidas por defecto).
+- Pasó `npm run tauri -- build --debug --no-bundle -- --locked`. La prueba
+  nativa en X11 con el ejecutable corregido confirmó el selector y los
+  controles de audio con muestras sintéticas, incluida la advertencia
+  para formatos no compatibles. No se avanzó a otra fase.
+
+## 2026-12-02 — Fase 5: gestión segura mediante papelera
+
+- Vista previa modal desde la tabla de exactos, con rutas completas y
+  cantidad, cancelación, confirmación explícita y advertencia Rekordbox.
+  Exclusión de coincidencias posibles, enlaces duros y rutas conocidas de
+  bibliotecas DJ o exportaciones Pioneer. No se modifican bases de datos DJ.
+- Tres permisos IPC locales (`trash_preview`, `trash_apply`, `trash_discard`)
+  y ninguna ampliación de CSP. Plan vinculado a la sesión, de un solo uso y
+  cinco minutos de vigencia. Antes de mover se detiene el reproductor con
+  acuse, se bloquean reaperturas y se comprueba la identidad del objetivo
+  y de una copia física no seleccionada. Se comparan todos los bytes por
+  bloques de 64 KiB y se comprueba BLAKE3 contra el escaneo. Los fallos
+  se informan por archivo y se actualizan los resultados vigentes.
+- Linux Mint 22.2, Node 24.12.0/npm 11.6.2, Rust/Cargo 1.99.1, WebKitGTK
+  2.52.3 y ALSA 1.2.11 comprobados. `busctl --user introspect` y
+  `get-property` confirmaron la interfaz `org.freedesktop.portal.Trash`,
+  versión 1, sin invocar `TrashFile`. No se instalaron paquetes globales.
+- Dependencias verificadas: `trash` 5.4.0 (MIT; solo característica
+  `portal` en Linux, con `zbus` 5.19.0 MIT), `uuid` 1.29.3 (MIT o Apache-2.0)
+  para los identificadores de confirmación. `cargo fetch --target
+  x86_64-unknown-linux-gnu` completado. `cargo metadata --locked --offline`
+  con filtro Linux mantiene Rust 1.94 como mínimo máximo declarado.
+- Pasaron `cargo fmt --check`, `cargo clippy --locked --all-targets -- -D warnings`
+  y `cargo test --locked` (41 aprobadas; 3 opcionales de fases anteriores
+  omitidas por defecto). Las pruebas de movimiento usaron solo adaptador
+  simulado y `tempdir`: última copia, cambios, enlaces, rutas DJ, confirmación,
+  fallos parciales y actualización. En compilaciones de pruebas, el adaptador
+  del sistema está deshabilitado.
+- Pasaron `npm run lint`, `npm run typecheck`, `npm test` (17/17),
+  `npm run build`, `npm audit --audit-level=moderate` (sin hallazgos) y
+  `git diff --check`. `npm run tauri -- build --debug --no-bundle -- --locked`
+  compiló el ejecutable. En X11/AT-SPI, se verificaron ruta y cantidad,
+  advertencia DJ, foco inicial en Cancelar, confirmación deshabilitada
+  hasta reconocer la advertencia y cancelación con los dos fixtures intactos.
+- Límites TOCTOU, disponibilidad del portal y restauración documentados en
+  [`TRASH.md`](TRASH.md). No se llamó a la papelera real, no se usó música
+  real y no se hicieron commits. Fase 6 pendiente de nueva solicitud.
+
+## 2026-12-02 — Reanudación y verificación de la fase 5
+
+- Se contrastó el estado interrumpido con todos los puntos de la fase 5. La
+  implementación ya cubría vista previa, confirmación explícita, adaptador de
+  papelera, revalidación, preservación de una copia, fallos parciales y
+  advertencias DJ; no se repitió código ni se hicieron cambios funcionales.
+- Las pruebas específicas pasaron: Rust 8/8 y frontend 4/4. Las pruebas Rust
+  usan exclusivamente `FakeTrash` y `tempdir`; el adaptador del sistema
+  permanece deshabilitado en compilaciones de prueba.
+- La validación completa pasó con `cargo fmt --check`, `cargo clippy --locked
+  --all-targets -- -D warnings`, `cargo test --locked` (41 aprobadas y 3
+  opcionales omitidas), `npm run lint`, `npm run typecheck`, `npm test`
+  (17/17), `npm run build` y `git diff --check`. Se usó Node 24.12.0 de la
+  instalación NVM existente; el primer intento específico con Node 18.19.1
+  del sistema no pudo iniciar Vitest por incompatibilidad de versión.
+- No se llamó a la papelera real ni se usó música real. La fase 5 queda
+  verificada; la fase 6 no se inició.
+
+## 2026-12-02 — Mejora visual de controles
+
+- Los botones de copiar ruta y cargar una pista muestran iconos SVG locales
+  de copiar y reproducir. La barra del reproductor usa iconos de reproducir,
+  pausa y detener, sin cambiar sus acciones ni el motor de audio.
+- Las ayudas `Copiar`, `Reproducir`, `Pausar` y `Detener` aparecen al pasar
+  el puntero o enfocar con teclado y cuentan con `title` como respaldo. Los
+  botones conservan nombres accesibles que incluyen la ruta cuando corresponde;
+  los SVG son decorativos y no reciben foco.
+- No se añadieron dependencias, permisos ni IPC. Pasaron las pruebas focalizadas
+  (6/6), `npm run lint`, `npm run typecheck`, `npm test` (17/17), `npm run
+  build`, `cargo fmt --check`, `cargo clippy --locked --all-targets -- -D
+  warnings` y `cargo test --locked` (41 aprobadas y 3 opcionales omitidas).
+  `npm run tauri -- build --debug --no-bundle -- --locked` compiló el
+  ejecutable integrado. No se usaron archivos de música ni audio real y no
+  se inició la fase 6.
+
+## 2026-12-02 — Tabla de coincidencias compacta
+
+- Las filas de duplicados y posibles coincidencias se muestran en una sola
+  línea: ruta, avisos, artista, título, propiedades e iconos ya no introducen
+  saltos internos. Las acciones de copiar y reproducir quedan una junto a otra.
+- La tabla usa tipografía de `0.875rem` (14 px con el tamaño raíz estándar).
+  Las rutas completas no se recortan; cuando el contenido excede el ancho se
+  conserva el desplazamiento horizontal de la región de tabla.
+- Pasaron las pruebas focalizadas (7/7), `npm run lint`, `npm run typecheck`,
+  `npm test` (17/17), `npm run build`, `cargo fmt --check`, `cargo clippy
+  --locked --all-targets -- -D warnings` y `cargo test --locked` (41
+  aprobadas y 3 opcionales omitidas). No se usó música real ni se inició la
+  fase 6.
+
+## 2026-12-02 — Barra lateral plegable
+
+- Se añadió un botón para ocultar y mostrar la marca de la barra lateral. Al
+  plegarla permanece una franja estrecha con el control para poder restaurarla;
+  el contenido principal y el reproductor no cambian.
+- El estado es local a la interfaz y no se persiste. El botón admite teclado,
+  muestra ayuda contextual, expone `aria-expanded` y cambia su nombre accesible
+  entre `Ocultar barra lateral` y `Mostrar barra lateral`.
+- Pasaron la prueba focalizada (4/4), `npm run lint`, `npm run typecheck`,
+  `npm test` (18/18), `npm run build`, `cargo fmt --check`, `cargo clippy
+  --locked --all-targets -- -D warnings` y `cargo test --locked` (41
+  aprobadas y 3 opcionales omitidas). No se usó música real ni se inició la
+  fase 6.
+
+## 2026-12-02 — Espaciado del área de trabajo
+
+- Se eliminó el centrado con ancho máximo que ampliaba el hueco entre la barra
+  lateral y el contenido. El espacio de trabajo ocupa ahora el ancho disponible
+  con un margen adaptable mínimo de 16 a 24 px.
+- Al plegar la barra lateral desaparece completamente su columna. El botón se
+  trasladó a la esquina superior derecha del área de la aplicación, próximo a
+  la barra superior de referencia, conservando las decoraciones nativas de la
+  ventana y sin añadir permisos Tauri.
+- En Chromium a 951 px de ancho se midieron unos 19 px entre la barra abierta
+  y el contenido; plegada, la barra midió 0 px y el contenido mantuvo unos
+  19 px desde el borde. La alternancia no produjo errores de consola.
+- Pasaron la prueba focalizada (4/4), `npm run lint`, `npm run typecheck`,
+  `npm test` (18/18), `npm run build`, `cargo fmt --check`, `cargo clippy
+  --locked --all-targets -- -D warnings` y `cargo test --locked` (41
+  aprobadas y 3 opcionales omitidas). No se usó música real ni se inició la
+  fase 6.
+
+## 2026-12-02 — Control lateral en la barra de título
+
+- Tras aprobar el reemplazo de la decoración nativa, se colocó el icono del
+  lateral en la misma fila que minimizar, maximizar/restaurar y cerrar. La
+  región de título admite arrastre y doble clic. En la vista web se conserva
+  el control lateral sin mostrar botones de ventana que no se pueden usar.
+- Tauri 2.13 usa cinco permisos de ventana explícitos, limitados a `main`
+  local. Se verificaron los comandos de arrastre y doble clic en el código
+  de la versión instalada; no se habilitó `core:window:default`, no se cambió
+  la CSP y no se añadieron dependencias.
+- En Linux Mint 22.2, con Xephyr/X11 y Metacity, el ejecutable integrado
+  mostró una sola cabecera. Se verificaron por clic el plegado y la
+  restauración del lateral, minimizar, maximizar/restaurar y cerrar. También
+  se verificaron el doble clic, el arrastre y el redimensionado desde una
+  esquina. La instancia de prueba cerró con código 0.
+- Pasaron `npm run lint`, `npm run typecheck`, `npm test` (20/20),
+  `npm run build`, `npm run tauri -- build --debug --no-bundle -- --locked`,
+  `cargo fmt --check`, `cargo clippy --locked --all-targets -- -D warnings`
+  y `cargo test --locked` (41 aprobadas, 3 opcionales omitidas). No se usó
+  música real ni se probaron Windows/macOS. No se inició la fase 6.
+
+## 2026-12-02 — Abrir la carpeta de una coincidencia
+
+- Se añadió una lupa junto a Reproducir en las dos tablas. Abre la carpeta
+  contenedora en el gestor predeterminado de Linux, sin abrir la pista.
+  `file_open_location` se autoriza solo en `main` local y recibe únicamente
+  los IDs de escaneo y archivo; no se amplió la CSP.
+- Rust revalida la raíz y la identidad de la pista sin seguir enlaces. Se
+  reutiliza GIO 0.22.11 (MIT, ya en el grafo) para abrir la carpeta con la
+  aplicación asociada a `inode/directory`. El gestor recibe una ruta: otro
+  proceso todavía podría alterarla entre la validación y la apertura (TOCTOU).
+- Prueba nativa X11/AT-SPI con duplicados sintéticos y un gestor de prueba:
+  GIO entregó únicamente la ruta de la subcarpeta con espacios y `#`; la pista
+  quedó intacta. Las pruebas automatizadas también cubren identificadores
+  caducados, archivos sustituidos y directorios reemplazados por enlaces.
+- Pasaron `npm run lint`, `npm run typecheck`, `npm test` (21/21),
+  `npm run build`, `npm run tauri -- build --debug --no-bundle -- --locked`,
+  `cargo fmt --check`, `cargo clippy --locked --all-targets -- -D warnings`
+  y `cargo test --locked` (44 aprobadas y 3 opcionales omitidas). No se usó
+  música real, no se llamó a la papelera y no se inició la fase 6.
+
+## 2026-12-02 — Desplazamiento vertical bajo la barra de título
+
+- La barra vertical pertenecía al documento completo, por lo que empezaba a
+  la altura de Cerrar aunque la cabecera estuviera anclada. En `src/styles.css`
+  se acotó el desplazamiento a la fila central del layout: la cabecera y el
+  reproductor quedan fuera de esa región.
+- Prueba nativa con WebKitGTK 2.52.3 en Xephyr/X11, con 32 archivos sintéticos:
+  a 1080 × 680 el selector se pintó antes de interactuar; a 1080 × 680 y
+  480 × 420, la rueda, AvPág tras el enlace de salto y el arrastre de la
+  barra debajo de la cabecera desplazaron la biblioteca sin mover Cerrar
+  ni el reproductor.
+- Pasaron `npm run lint`, `npm run typecheck`, `npm test` (21/21),
+  `npm run build`, `npm run tauri -- build --debug --no-bundle -- --locked`,
+  `cargo fmt --check`, `cargo clippy --locked --all-targets -- -D warnings`
+  y `cargo test --locked` (44 aprobadas y 3 opcionales omitidas). Sin cambios
+  de backend o permisos, sin música real ni avance a la fase 6.
+
+## 2026-12-02 — Seleccionar la pista en el explorador
+
+- La lupa solicita a `org.freedesktop.FileManager1.ShowItems`, por el D-Bus
+  local de sesión mediante GIO, que seleccione la pista. Se conserva
+  `file_open_location` con los mismos IDs, la revalidación sin seguir enlaces
+  y el trabajador bloqueante. No se añadieron dependencias ni permisos.
+- Sin D-Bus, servicio o método compatible, se abre solo la carpeta mediante
+  el gestor predeterminado. El límite de espera de `ShowItems` es de 2 s;
+  ante una espera agotada no se abre otra ventana, porque el gestor pudo
+  haber atendido la primera petición. Persiste el riesgo TOCTOU al pasar una
+  ruta al gestor después de verificarla.
+- En Linux Mint, Xephyr/X11 y una sesión D-Bus aislada, Nemo 6.4.5 informó
+  por AT-SPI que solo `b.wav` estaba seleccionado al pulsar su lupa, aunque
+  `a.wav` también estaba en la subcarpeta con espacios y `#`. Ambas pistas
+  sintéticas quedaron intactas. Otra prueba nativa sin D-Bus confirmó que
+  el gestor simulado recibió solo la carpeta.
+- Pasaron `npm run lint`, `npm run typecheck`, `npm test` (21/21),
+  `npm run build`, `npm run tauri -- build --debug --no-bundle -- --locked`,
+  `cargo fmt --check`, `cargo clippy --locked --all-targets -- -D warnings`
+  y `cargo test --locked` (47 aprobadas y 3 opcionales omitidas). No se
+  abrió música real ni se inició la fase 6.
+
+## 2026-12-02 — Deslizador de volumen
+
+- El reproductor muestra una barra horizontal nativa en lugar del
+  desplegable, sin porcentaje visible. Admite arrastre y teclado; el mínimo
+  se anuncia como `Silencio`. No cambian el motor, el IPC ni los permisos.
+- La interfaz conserva el nivel elegido mientras espera la confirmación y
+  acumula como máximo un ajuste pendiente. Cambiar de pista tiene prioridad
+  sobre ese ajuste; si el comando falla se vuelve al nivel confirmado.
+- En WebKitGTK/X11 aislado, con WAV sintético silencioso, se comprobó el
+  ajuste por flecha, Inicio, Fin y arrastre. Las pruebas con IPC simulado
+  verificaron que solo se envía el último nivel pendiente y que el control
+  se recupera tras un error.
+- Pasaron `npm run lint`, `npm run typecheck`, `npm test` (23/23),
+  `npm run build`, `npm run tauri -- build --debug --no-bundle -- --locked`,
+  `cargo fmt --check`, `cargo clippy --locked --all-targets -- -D warnings`
+  y `cargo test --locked` (47 aprobadas y 3 opcionales omitidas). No se usó
+  música real ni se inició la fase 6.
+
+## 2026-12-02 — Indicador de reproducción en cada pista
+
+- El botón de una pista muestra Pausar solo cuando Rust confirma que está
+  reproduciéndose. Se identifica por escaneo y archivo. Pulsar esa fila pausa
+  o reanuda la sesión actual sin recargar la canción; otra pista conserva la
+  acción de cargar y reproducir. No cambian el motor, el IPC ni los permisos.
+- Las pruebas de frontend verificaron la identidad de la pista y la vuelta
+  al icono Reproducir al cambiar, parar, terminar o fallar. En WebKitGTK/X11
+  aislado, con dos WAV sintéticos silenciosos y salida ALSA nula, se verificó
+  en la tabla de exactos el cambio de icono accesible, pausa, reanudación,
+  cambio de pista y parada.
+- Pasaron `npm run lint`, `npm run typecheck`, `npm test` (25/25),
+  `npm run build`, `npm run tauri -- build --debug --no-bundle -- --locked`,
+  `cargo fmt --check`, `cargo clippy --locked --all-targets -- -D warnings`
+  y `cargo test --locked` (47 aprobadas y 3 opcionales omitidas). No se usó
+  música real ni se inició la fase 6.

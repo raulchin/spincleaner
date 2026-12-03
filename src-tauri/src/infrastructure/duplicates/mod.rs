@@ -1,6 +1,9 @@
 mod file;
 mod grouping;
 mod metadata;
+mod tracks;
+mod trash_checks;
+pub use tracks::{AuthorizedTracks, TrackInput};
 
 use std::{
     collections::{HashMap, HashSet},
@@ -26,6 +29,7 @@ const PATH_BUDGET: usize = 16 * 1024 * 1024;
 struct Candidate {
     path: PathBuf,
     fingerprint: Fingerprint,
+    sample: Option<usize>,
 }
 
 #[cfg(test)]
@@ -45,7 +49,7 @@ struct Analyzed {
 }
 
 impl Inventory {
-    pub fn record(&mut self, path: &Path, metadata: &Metadata) {
+    pub fn record(&mut self, path: &Path, metadata: &Metadata, sample: Option<usize>) {
         let bytes = path.as_os_str().len();
         if self.files.len() >= MAX_FILES || self.path_bytes.saturating_add(bytes) > PATH_BUDGET {
             self.omitted += 1;
@@ -55,6 +59,7 @@ impl Inventory {
         self.files.push(Candidate {
             path: path.to_path_buf(),
             fingerprint: Fingerprint::of(metadata),
+            sample,
         });
     }
 
@@ -65,15 +70,15 @@ impl Inventory {
         cancelled: &AtomicBool,
         report: &mut ScanReport,
         mut progress: impl FnMut(&ScanReport),
-    ) {
+    ) -> Vec<TrackRecord> {
         if cancelled.load(Ordering::Relaxed) {
-            return;
+            return Vec::new();
         }
         self.files.sort_unstable_by(|a, b| a.path.cmp(&b.path));
         let indexed = self.files.len();
         let aliases = self.keep_distinct_files();
         let sizes = size_counts(&self.files);
-        let mut analyzed = Vec::new();
+        let mut results = Vec::new();
         report.analysis_total = Some(self.files.len());
         progress(report);
         for candidate in self.files {
@@ -83,9 +88,10 @@ impl Inventory {
             let hash = sizes
                 .get(&candidate.fingerprint.size)
                 .is_some_and(|count| *count > 1);
-            collect(root, cancelled, report, candidate, hash, &mut analyzed);
+            collect(root, cancelled, report, candidate, hash, &mut results);
             progress(report);
         }
+        let (analyzed, tracks): (Vec<_>, Vec<_>) = results.into_iter().unzip();
         if !cancelled.load(Ordering::Relaxed) || !analyzed.is_empty() {
             report.duplicates = Some(Arc::new(grouping::build(
                 analyzed,
@@ -95,6 +101,7 @@ impl Inventory {
                 root_copyable,
             )));
         }
+        tracks
     }
 
     fn keep_distinct_files(&mut self) -> usize {
@@ -120,7 +127,7 @@ fn collect(
     report: &mut ScanReport,
     candidate: Candidate,
     hash: bool,
-    analyzed: &mut Vec<Analyzed>,
+    results: &mut Vec<(Analyzed, TrackRecord)>,
 ) {
     match inspect(root, &candidate, hash, cancelled) {
         Ok(observed) => {
@@ -128,12 +135,16 @@ fn collect(
                 report.warn(&candidate.path, WarningKind::MetadataUnavailable);
                 AudioMetadata::default()
             });
-            analyzed.push(analyzed_row(
-                candidate,
-                metadata,
-                observed.digest,
-                analyzed.len(),
-            ));
+            let id = results.len() as u32;
+            if let Some(sample) = candidate
+                .sample
+                .and_then(|index| report.files.get_mut(index))
+            {
+                sample.track_id = Some(id);
+            }
+            let analyzed = analyzed_row(&candidate, metadata, observed.digest, id);
+            let track = TrackRecord::new(candidate, &analyzed.row.metadata, observed.digest);
+            results.push((analyzed, track));
         }
         Err(error)
             if error.kind() == io::ErrorKind::Interrupted && cancelled.load(Ordering::Relaxed) =>
@@ -151,17 +162,19 @@ fn collect(
     report.analysis_processed += 1;
 }
 
+use tracks::TrackRecord;
+
 fn analyzed_row(
-    candidate: Candidate,
+    candidate: &Candidate,
     metadata: AudioMetadata,
     digest: Option<blake3::Hash>,
-    id: usize,
+    id: u32,
 ) -> Analyzed {
-    let fingerprint = candidate.fingerprint;
+    let fingerprint = &candidate.fingerprint;
     let display = candidate.path.to_string_lossy();
     Analyzed {
         row: MatchFile {
-            id: id as u32,
+            id,
             copyable: candidate.path.to_str().is_some(),
             path: display.into_owned(),
             size_bytes: fingerprint.size,

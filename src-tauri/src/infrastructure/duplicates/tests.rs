@@ -177,7 +177,7 @@ fn cancellation_during_analysis_retains_verified_groups_only() {
     let dir = Dir::open_ambient_dir(tree.path(), cap_std::ambient_authority()).unwrap();
     let mut inventory = Inventory::default();
     for name in ["a.wav", "b.wav", "c.wav"] {
-        inventory.record(Path::new(name), &dir.symlink_metadata(name).unwrap());
+        inventory.record(Path::new(name), &dir.symlink_metadata(name).unwrap(), None);
     }
     let mut report = ScanReport::default();
     let token = AtomicBool::new(false);
@@ -208,6 +208,7 @@ fn inventory_explains_omissions_at_path_memory_limit() {
     inventory.record(
         Path::new("demo.wav"),
         &dir.symlink_metadata("demo.wav").unwrap(),
+        None,
     );
     let mut report = ScanReport::default();
     inventory.analyze(&dir, true, &AtomicBool::new(false), &mut report, |_| {});

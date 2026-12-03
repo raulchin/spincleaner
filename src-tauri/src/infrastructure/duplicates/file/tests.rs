@@ -47,6 +47,7 @@ fn never_reads_a_file_or_parent_replaced_by_a_symlink() {
     let make_candidate = || Candidate {
         path: "folder/track.mp3".into(),
         fingerprint: Fingerprint::of(&root.symlink_metadata("folder/track.mp3").unwrap()),
+        sample: None,
     };
     let token = AtomicBool::new(false);
     let candidate = make_candidate();
@@ -75,6 +76,7 @@ fn a_same_size_replacement_is_not_accepted_as_the_original_inode() {
     let candidate = Candidate {
         path: "demo.wav".into(),
         fingerprint: Fingerprint::of(&root.symlink_metadata("demo.wav").unwrap()),
+        sample: None,
     };
     fs::write(tree.path().join("replacement"), b"two").unwrap();
     fs::rename(

@@ -73,6 +73,7 @@ pub struct AudioSample {
     pub path: String,
     #[serde(serialize_with = "serialize_size")]
     pub size_bytes: u64,
+    pub track_id: Option<u32>,
 }
 
 pub(super) fn serialize_size<S: Serializer>(size: &u64, serializer: S) -> Result<S::Ok, S::Error> {
@@ -150,4 +151,5 @@ pub struct ScanSnapshot {
     pub phase: ScanPhase,
     pub report: ScanReport,
     pub error: Option<ScanError>,
+    pub trash_available: bool,
 }

@@ -6,7 +6,7 @@ use tauri_plugin_dialog::{DialogExt, FilePath};
 use crate::{
     application::scanner::Scanner,
     domain::scanner::{ScanError, ScanSnapshot},
-    infrastructure::scanner::{AuthorizedRoot, scan},
+    infrastructure::scanner::{AuthorizedRoot, scan_with_tracks},
 };
 
 #[tauri::command]
@@ -57,7 +57,7 @@ fn start_worker(
 ) {
     let progress = state.clone();
     let task = async_runtime::spawn_blocking(move || {
-        scan(root, recursive, &cancelled, |report| {
+        scan_with_tracks(root, recursive, &cancelled, |report| {
             let _ = progress.publish(id, report);
         })
     });
@@ -66,7 +66,7 @@ fn start_worker(
             .await
             .map_err(|_| ScanError::Internal)
             .and_then(|result| result);
-        let _ = state.finish(id, result);
+        let _ = state.finish_with_tracks(id, result);
     });
 }
 

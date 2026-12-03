@@ -78,7 +78,11 @@ export function useScanner() {
     }
   }
 
-  return { snapshot, selecting, cancelRequested, actionError, pollFailed, select, cancel }
+  function updateSnapshot(updated: ScanSnapshot) {
+    setSnapshot(previous => previous?.id === updated.id ? updated : previous)
+  }
+
+  return { snapshot, selecting, cancelRequested, actionError, pollFailed, select, cancel, updateSnapshot }
 }
 
 export function errorMessage(reason: unknown) {

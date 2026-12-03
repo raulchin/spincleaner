@@ -11,7 +11,7 @@ use cap_std::fs::{Dir, DirEntry, Metadata, ReadDir};
 use super::AuthorizedRoot;
 use crate::{
     domain::scanner::{AudioSample, ScanError, ScanReport, WarningKind, is_audio_candidate},
-    infrastructure::duplicates::Inventory,
+    infrastructure::duplicates::{AuthorizedTracks, Inventory},
 };
 
 const MAX_DEPTH: usize = 64;
@@ -41,6 +41,7 @@ struct Walk {
     inventory: Inventory,
 }
 
+#[cfg(test)]
 pub fn scan(
     root: AuthorizedRoot,
     recursive: bool,
@@ -50,16 +51,36 @@ pub fn scan(
     scan_at_interval(root, recursive, cancelled, PROGRESS_INTERVAL, publish)
 }
 
+pub fn scan_with_tracks(
+    root: AuthorizedRoot,
+    recursive: bool,
+    cancelled: &AtomicBool,
+    publish: impl FnMut(&ScanReport),
+) -> Result<(ScanReport, AuthorizedTracks), ScanError> {
+    scan_worker(root, recursive, cancelled, PROGRESS_INTERVAL, publish)
+}
+
+#[cfg(test)]
 fn scan_at_interval(
     root: AuthorizedRoot,
     recursive: bool,
     cancelled: &AtomicBool,
     interval: Duration,
-    mut publish: impl FnMut(&ScanReport),
+    publish: impl FnMut(&ScanReport),
 ) -> Result<ScanReport, ScanError> {
+    scan_worker(root, recursive, cancelled, interval, publish).map(|(report, _)| report)
+}
+
+fn scan_worker(
+    root: AuthorizedRoot,
+    recursive: bool,
+    cancelled: &AtomicBool,
+    interval: Duration,
+    mut publish: impl FnMut(&ScanReport),
+) -> Result<(ScanReport, AuthorizedTracks), ScanError> {
     let mut walk = Walk::default();
     if cancelled.load(Ordering::Relaxed) {
-        return Ok(walk.report);
+        return Ok((walk.report, AuthorizedTracks::new(root, Vec::new())));
     }
     let dir = root
         .dir
@@ -79,14 +100,14 @@ fn scan_at_interval(
         progress(&walk.report);
     }
     drop(stack);
-    walk.inventory.analyze(
+    let tracks = walk.inventory.analyze(
         &root.dir,
         root.path.to_str().is_some(),
         cancelled,
         &mut walk.report,
         progress,
     );
-    Ok(walk.report)
+    Ok((walk.report, AuthorizedTracks::new(root, tracks)))
 }
 
 fn advance(stack: &mut Vec<Frame>, recursive: bool, walk: &mut Walk) {
@@ -170,8 +191,10 @@ fn visit_file(frame: &Frame, name: &Path, relative: &Path, walk: &mut Walk) {
     // Revalidación junto al descriptor del padre: ni el enlace ni su destino se abren.
     match frame.dir.symlink_metadata(name) {
         Ok(meta) if meta.is_file() => {
+            let before = walk.report.files.len();
             record_file(&mut walk.report, relative, &meta);
-            walk.inventory.record(relative, &meta);
+            let sample = (before < walk.report.files.len()).then_some(before);
+            walk.inventory.record(relative, &meta, sample);
         }
         Ok(_) => walk.report.warn(relative, WarningKind::Changed),
         Err(error) => walk.report.warn(relative, error.into()),
@@ -184,6 +207,7 @@ fn record_file(report: &mut ScanReport, relative: &Path, metadata: &Metadata) {
         report.files.push(AudioSample {
             path: relative.to_string_lossy().into_owned(),
             size_bytes: metadata.len(),
+            track_id: None,
         });
     }
     #[cfg(unix)]

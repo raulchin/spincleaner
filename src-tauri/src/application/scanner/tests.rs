@@ -80,3 +80,38 @@ fn worker_error_finishes_session_and_completed_scan_cannot_be_cancelled() {
     assert_eq!(scanner.cancel(next.id).unwrap().phase, ScanPhase::Completed);
     assert!(!stop.load(Ordering::Relaxed));
 }
+
+#[test]
+fn confirming_a_new_scan_revokes_the_previous_playback_catalog() {
+    use crate::infrastructure::scanner::{AuthorizedRoot, scan_with_tracks};
+
+    let tree = tempfile::tempdir().unwrap();
+    std::fs::write(tree.path().join("fixture.wav"), b"synthetic").unwrap();
+    let root = AuthorizedRoot::open(tree.path()).unwrap();
+    let scanner = Scanner::default();
+    let (session, cancel) = scanner
+        .reserve_picker()
+        .unwrap()
+        .begin(root.label(), false)
+        .unwrap();
+    let result = scan_with_tracks(root, false, &cancel, |_| {});
+    scanner.finish_with_tracks(session.id, result).unwrap();
+    let catalog = scanner.tracks(session.id).unwrap();
+    assert_eq!(
+        scanner.status(session.id).unwrap().report.files[0].track_id,
+        Some(0)
+    );
+    assert_eq!(catalog.label(0).unwrap(), "fixture.wav");
+    drop(scanner.reserve_picker().unwrap()); // Cerrar el diálogo no revoca.
+    assert!(catalog.valid());
+
+    let selection = scanner.reserve_picker().unwrap();
+    selection
+        .begin(tree.path().display().to_string(), false)
+        .unwrap();
+    assert!(!catalog.valid());
+    assert!(matches!(
+        scanner.tracks(session.id),
+        Err(PlaybackError::StaleSession)
+    ));
+}

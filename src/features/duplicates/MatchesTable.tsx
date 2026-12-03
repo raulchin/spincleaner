@@ -6,6 +6,11 @@ import {
 import type { SortingState } from '@tanstack/react-table'
 import type { AudioMetadata, MatchFile, MatchGroup } from './types'
 import { bytesLabel } from './format'
+import { TrackButton } from '../playback/TrackButton'
+import { TrashReview } from '../file-operations/TrashReview'
+import { locationMessage, openFileLocation } from '../file-operations/locationApi'
+import type { ScanSnapshot } from '../library/scannerApi'
+import { CopyIcon, SearchIcon } from '../../components/ActionIcons'
 
 type Kind = 'exact' | 'possible'
 interface Location {
@@ -40,11 +45,12 @@ function MetadataCell({ info }: { info: AudioMetadata }) {
   const frequency = info.sampleRateHz == null ? '—' : `${info.sampleRateHz.toLocaleString('es')} Hz`
   const channels = info.channels == null ? '—' : `${info.channels} canales`
   return (
-    <>
-      <bdi>{info.artist ?? 'Artista no disponible'}</bdi><br />
-      <bdi>{info.title ?? 'Título no disponible'}</bdi><br />
-      <span className="description">{duration} · {bitrate} · {frequency} · {channels}</span>
-    </>
+    <span className="match-metadata">
+      <bdi>{info.artist ?? 'Artista no disponible'}</bdi>
+      <span aria-hidden="true"> · </span>
+      <bdi>{info.title ?? 'Título no disponible'}</bdi>
+      <span className="description"> · {duration} · {bitrate} · {frequency} · {channels}</span>
+    </span>
   )
 }
 
@@ -74,8 +80,9 @@ const columns = [
     b.original.file.id - a.original.file.id }),
 ]
 
-export function MatchesTable({ kind, groups, location }: {
-  kind: Kind; groups: MatchGroup[]; location: Location
+export function MatchesTable({ kind, groups, location, scanId, onTrash }: {
+  kind: Kind; groups: MatchGroup[]; location: Location; scanId: number | undefined
+  onTrash?: ((snapshot: ScanSnapshot) => void) | undefined
 }) {
   const { root, separator, rootCopyable } = location
   const exact = kind === 'exact'
@@ -85,6 +92,8 @@ export function MatchesTable({ kind, groups, location }: {
   const [filter, setFilter] = useState('')
   const [sorting, setSorting] = useState<SortingState>([{ id: 'group', desc: false }])
   const [clipboard, setClipboard] = useState('')
+  const [openingFolder, setOpeningFolder] = useState(false)
+  const [folderError, setFolderError] = useState('')
   // La biblioteca de tablas necesita conservar su instancia; no se usa React Compiler.
   // eslint-disable-next-line react-hooks/incompatible-library
   const table = useReactTable({
@@ -104,6 +113,7 @@ export function MatchesTable({ kind, groups, location }: {
   const rows = table.getRowModel().rows
   const pages = table.getPageCount()
   const selected = Object.keys(table.getState().rowSelection).length
+  const trash = exact && scanId !== undefined && onTrash
 
   async function copy(item: Item) {
     try {
@@ -111,6 +121,19 @@ export function MatchesTable({ kind, groups, location }: {
       setClipboard(`Ruta copiada: ${item.path}`)
     } catch {
       setClipboard('No se pudo copiar. Puedes seleccionar el texto de la ruta.')
+    }
+  }
+
+  async function openFolder(fileId: number) {
+    if (scanId === undefined || openingFolder) return
+    setOpeningFolder(true)
+    setFolderError('')
+    try {
+      await openFileLocation(scanId, fileId)
+    } catch (error) {
+      setFolderError(locationMessage(error))
+    } finally {
+      setOpeningFolder(false)
     }
   }
 
@@ -150,8 +173,18 @@ export function MatchesTable({ kind, groups, location }: {
                   </td></tr>}
                 <tr>
                   {row.getVisibleCells().map(cell => <td key={cell.id}>{flexRender(cell.column.columnDef.cell, cell.getContext())}</td>)}
-                  <td><button className="scan-button" type="button" disabled={!rootCopyable || !item.file.copyable}
-                    aria-label={`Copiar ruta: ${item.path}`} onClick={() => { void copy(item) }}>Copiar</button></td>
+                  <td><div className="match-actions">
+                    <button className="scan-button icon-button" type="button"
+                      disabled={!rootCopyable || !item.file.copyable} title="Copiar" data-tooltip="Copiar"
+                      aria-label={`Copiar ruta: ${item.path}`} onClick={() => { void copy(item) }}><CopyIcon /></button>
+                     {scanId !== undefined && <>
+                       <TrackButton scanId={scanId} fileId={item.file.id} path={item.path} />
+                       <button className="scan-button icon-button location-button" type="button"
+                         disabled={openingFolder} title="Abrir carpeta" data-tooltip="Abrir carpeta"
+                         aria-label={`Abrir carpeta de: ${item.path}`}
+                         onClick={() => { void openFolder(item.file.id) }}><SearchIcon /></button>
+                     </>}
+                  </div></td>
                 </tr>
               </Fragment>
             })}</tbody>
@@ -163,6 +196,10 @@ export function MatchesTable({ kind, groups, location }: {
         <button className="scan-button" type="button" disabled={!table.getCanNextPage()} onClick={() => table.nextPage()}>Siguiente</button>
       </nav>}
       <p role="status" className="scan-status scan-path">{clipboard}</p>
+      {folderError && <p role="alert" className="scan-error">{folderError}</p>}
     </>}
+    {trash && <TrashReview scanId={scanId} hasExactGroups={groups.length > 0} selected={Object.entries(table.getState().rowSelection)
+      .filter(([, chosen]) => chosen).map(([key]) => Number(key))}
+      onUpdate={snapshot => { table.resetRowSelection(); onTrash(snapshot) }} />}
   </section>
 }

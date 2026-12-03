@@ -14,7 +14,7 @@ const messages: Record<ScanPhase, string> = {
 
 export function ScannerPanel() {
   const [recursive, setRecursive] = useState(true)
-  const { snapshot, selecting, cancelRequested, actionError, pollFailed, select, cancel } = useScanner()
+  const { snapshot, selecting, cancelRequested, actionError, pollFailed, select, cancel, updateSnapshot } = useScanner()
   const phase = snapshot?.phase
   const active = phase === 'running' || phase === 'cancelling'
   const cancelling = phase === 'cancelling' || (active && cancelRequested)
@@ -35,7 +35,7 @@ export function ScannerPanel() {
           Cancelar escaneo
         </button>}
       </div>
-      <p className="description">Solo lectura. Los duplicados exactos y las posibles coincidencias por etiquetas se muestran por separado.</p>
+      <p className="description">El escaneo es de solo lectura. Los duplicados exactos y las posibles coincidencias por etiquetas se muestran por separado.</p>
       <p role="status" className="scan-status">
         {selecting ? 'Esperando la selección de carpeta…' : cancelling ? messages.cancelling : phase ? messages[phase] : ''}
       </p>
@@ -51,9 +51,10 @@ export function ScannerPanel() {
         </p>}
         {snapshot.error && <p role="alert" className="scan-error">{errorMessage(snapshot.error)}</p>}
         {phase === 'completed' && snapshot.report.candidates === 0 && <p>No se encontraron candidatos por extensión.</p>}
-        <ScanDetails report={snapshot.report} active={active} />
+        <ScanDetails report={snapshot.report} active={active} scanId={snapshot.id} />
         {!active && snapshot.report.duplicates &&
-          <DuplicateResults key={snapshot.id} root={snapshot.root} report={snapshot.report.duplicates} />}
+          <DuplicateResults key={snapshot.id} root={snapshot.root} report={snapshot.report.duplicates} scanId={snapshot.id}
+            onTrash={phase === 'completed' && snapshot.trashAvailable ? updateSnapshot : undefined} />}
       </div>}
       {!snapshot && !selecting && <p className="description">Sin biblioteca seleccionada.</p>}
     </section>

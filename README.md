@@ -1,8 +1,8 @@
 # SpinCleaner
 
-Aplicación de escritorio local para revisar duplicados musicales. La fase 3
-detecta duplicados exactos y posibles coincidencias por metadatos sin
-modificar archivos. Todavía no reproduce audio ni envía archivos a la papelera.
+Aplicación de escritorio local para revisar duplicados musicales. La fase 5
+detecta duplicados exactos, muestra posibles coincidencias por metadatos
+y permite escuchar pistas y enviar copias exactas a la papelera con confirmación.
 
 ## Escanear una carpeta
 
@@ -23,7 +23,23 @@ Las tablas permiten filtrar por ruta, artista o título, ordenar los grupos,
 marcar archivos para revisión y copiar rutas completas. Marcar un archivo
 no ejecuta ninguna operación. Se omiten enlaces simbólicos y se avisa si
 el análisis alcanza su límite de 25.000 rutas o 16 MiB de nombres de ruta.
-No se deben usar los resultados como autorización para mover o borrar archivos.
+La selección por sí sola no autoriza ningún movimiento.
+
+## Escuchar una pista
+
+Pulsa **Escuchar** en una tabla de coincidencias o en la muestra de archivos
+del escaneo. La barra inferior controla la única pista activa: reproducción,
+pausa, detener, volumen, duración y búsqueda cuando está disponible. En MP3
+la búsqueda está desactivada. Consulta [la matriz probada en Linux](docs/PLAYBACK.md).
+
+## Enviar copias exactas a la papelera
+
+En Linux, selecciona archivos en **Duplicados exactos** y pulsa **Revisar
+envío a la papelera**. Debes dejar una copia sin seleccionar por grupo.
+SpinCleaner revalida las rutas y el contenido al confirmar. No se admiten
+posibles coincidencias, enlaces duros ni rutas protegidas de bibliotecas DJ.
+Para recuperar una copia, usa la papelera del sistema. Consulta los
+[requisitos y límites de la operación](docs/TRASH.md).
 
 ## Desarrollo en Linux Mint
 
@@ -32,6 +48,7 @@ No se deben usar los resultados como autorización para mover o borrar archivos.
 - Rust estable desde 1.94 (requerido por el diálogo nativo), Cargo, `rustfmt`
   y `clippy`. Consulta `docs/PROGRESS.md` para la versión probada.
 - Compilador C, `pkg-config`, GTK 3 y WebKitGTK 4.1 para la ventana nativa.
+  La salida de audio en Linux usa ALSA (`libasound2-dev` en Mint/Ubuntu).
   Consulta los [prerrequisitos oficiales de Tauri 2](https://v2.tauri.app/start/prerequisites/#linux)
   y el [registro de esta máquina](docs/PROGRESS.md) antes de instalar paquetes del sistema.
 

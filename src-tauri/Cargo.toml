@@ -16,13 +16,19 @@ cap-fs-ext = "4.0.3"
 cap-std = "4.0.3"
 caseless = "0.2.2"
 lofty = "0.25.5"
+rodio = { version = "0.23.0", default-features = false, features = ["playback", "flac", "mp3", "mp4", "vorbis", "wav"] }
 serde = { version = "1.0.229", features = ["derive", "rc"] }
 tauri = { version = "2.13.0", default-features = false, features = ["wry", "x11", "dbus", "common-controls-v6"] }
 tauri-plugin-dialog = "2.9.0"
 unicode-normalization = "0.1.26"
+uuid = { version = "1.29.3", features = ["v4"] }
 
 [target.'cfg(unix)'.dependencies]
 libc = "0.2"
+
+[target.'cfg(target_os = "linux")'.dependencies]
+gio = "0.22.11"
+trash = { version = "5.4.0", default-features = false, features = ["portal"] }
 
 [dev-dependencies]
 tempfile = "3.27.0"

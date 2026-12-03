@@ -1,10 +1,13 @@
 import { MatchesTable } from './MatchesTable'
 import { bytesLabel } from './format'
 import type { DuplicateReport } from './types'
+import type { ScanSnapshot } from '../library/scannerApi'
 
 const numbers = new Intl.NumberFormat('es')
 
-export function DuplicateResults({ root, report }: { root: string; report: DuplicateReport }) {
+export function DuplicateResults({ root, report, scanId, onTrash }: {
+  root: string; report: DuplicateReport; scanId?: number; onTrash?: ((snapshot: ScanSnapshot) => void) | undefined
+}) {
   const { exact, possible, indexed, analyzed, omitted, aliases, hashed, recoverableBytes, separator, rootCopyable } = report
   const location = { root, separator, rootCopyable }
   return (
@@ -21,8 +24,8 @@ export function DuplicateResults({ root, report }: { root: string; report: Dupli
       </p>
       {omitted > 0 && <p className="scan-error">Análisis limitado: {numbers.format(indexed)} rutas indexadas y {numbers.format(omitted)} omitidas por el límite de memoria.</p>}
       {!rootCopyable && <p className="description">La ruta de la carpeta no se puede representar como texto exacto.</p>}
-      <MatchesTable kind="exact" groups={exact} location={location} />
-      <MatchesTable kind="possible" groups={possible} location={location} />
+      <MatchesTable kind="exact" groups={exact} location={location} scanId={scanId} onTrash={onTrash} />
+      <MatchesTable kind="possible" groups={possible} location={location} scanId={scanId} />
     </section>
   )
 }

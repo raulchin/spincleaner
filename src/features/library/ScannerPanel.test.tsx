@@ -13,12 +13,12 @@ vi.mock('./scannerApi', () => ({
 const report: ScanReport = {
   filesSeen: 4, candidates: 2, symlinksSkipped: 1, hardlinkEntries: 0,
   bytesWithoutHardlinks: '5', warningCount: 1,
-  files: [{ path: 'demo.MP3', sizeBytes: '5' }],
+  files: [{ path: 'demo.MP3', sizeBytes: '5', trackId: null }],
   warnings: [{ path: 'privada', kind: 'permissionDenied' }],
   analysisTotal: null, analysisProcessed: 0, duplicates: null,
 }
 const running: ScanSnapshot = {
-  id: 42, root: '/tmp/scanner-fixture', recursive: false, phase: 'running',
+  id: 42, root: '/tmp/scanner-fixture', recursive: false, phase: 'running', trashAvailable: true,
   error: null, report: { ...report, filesSeen: 0, candidates: 0, bytesWithoutHardlinks: '0', warningCount: 0, files: [], warnings: [] },
 }
 

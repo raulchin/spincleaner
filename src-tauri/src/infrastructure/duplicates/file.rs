@@ -6,7 +6,7 @@ use std::{
 };
 
 use cap_fs_ext::{DirExt, FollowSymlinks, OpenOptionsFollowExt};
-use cap_std::fs::{Dir, Metadata, OpenOptions};
+use cap_std::fs::{Dir, File, Metadata, OpenOptions};
 
 use super::{Candidate, metadata};
 use crate::domain::duplicates::AudioMetadata;
@@ -92,11 +92,8 @@ pub(super) fn inspect(
     cancelled: &AtomicBool,
 ) -> io::Result<Observed> {
     check_cancelled(cancelled)?;
-    let (parent, name) = open_parent(root, &candidate.path)?;
     let stamp = &candidate.fingerprint;
-    stamp.verify(&parent.symlink_metadata(name)?)?;
-    let mut file = parent.open_with(name, &read_options())?;
-    stamp.verify(&file.metadata()?)?;
+    let mut file = open_verified(root, &candidate.path, stamp)?;
     let digest = hash
         .then(|| stream_hash(&mut file, stamp.size, cancelled))
         .transpose()?;
@@ -104,9 +101,22 @@ pub(super) fn inspect(
     let metadata = metadata::read(&mut file, cancelled);
     check_cancelled(cancelled)?;
     stamp.verify(&file.metadata()?)?;
-    let (latest_parent, latest_name) = open_parent(root, &candidate.path)?;
-    stamp.verify(&latest_parent.symlink_metadata(latest_name)?)?;
+    verify_path(root, &candidate.path, stamp)?;
     Ok(Observed { digest, metadata })
+}
+
+pub(super) fn open_verified(root: &Dir, path: &Path, stamp: &Fingerprint) -> io::Result<File> {
+    let (parent, name) = open_parent(root, path)?;
+    stamp.verify(&parent.symlink_metadata(name)?)?;
+    let opened = parent.open_with(name, &read_options())?;
+    stamp.verify(&opened.metadata()?)?;
+    verify_path(root, path, stamp)?;
+    Ok(opened)
+}
+
+pub(super) fn verify_path(root: &Dir, path: &Path, stamp: &Fingerprint) -> io::Result<()> {
+    let (parent, name) = open_parent(root, path)?;
+    stamp.verify(&parent.symlink_metadata(name)?)
 }
 
 fn open_parent<'a>(root: &Dir, relative: &'a Path) -> io::Result<(Dir, &'a Path)> {
