@@ -19,6 +19,9 @@ export function ScannerPanel() {
   const active = phase === 'running' || phase === 'cancelling'
   const cancelling = phase === 'cancelling' || (active && cancelRequested)
   const busy = selecting || active
+  const total = snapshot?.report.analysisTotal ?? 0
+  const processed = snapshot?.report.analysisProcessed ?? 0
+  const completed = phase === 'completed'
 
   return (
     <section className="scan-panel grid gap-4" aria-labelledby="scanner-title">
@@ -45,10 +48,13 @@ export function ScannerPanel() {
         <p className="scan-path"><strong>Carpeta:</strong> <bdi>{snapshot.root}</bdi><br />
           <span className="description">{snapshot.recursive ? 'Con subcarpetas' : 'Solo la carpeta seleccionada'}</span>
         </p>
-        {active && <progress aria-label="Progreso del escaneo" />}
-        {active && snapshot.report.analysisTotal !== null && <p>
-          Analizando archivos: {snapshot.report.analysisProcessed} de {snapshot.report.analysisTotal}.
-        </p>}
+        {(active || completed) && <progress className="scan-progress"
+          aria-label={active && total > 0 ? 'Progreso del análisis de archivos' : 'Progreso del escaneo'}
+          max={completed ? 1 : total || 1}
+          value={completed ? 1 : total > 0 ? processed : undefined} />}
+        {active && <p>{snapshot.report.analysisTotal === null ? 'Buscando archivos…'
+          : processed < total ? `Analizando archivos: ${processed} de ${total}.`
+            : 'Preparando resultados…'}</p>}
         {snapshot.error && <p role="alert" className="scan-error">{errorMessage(snapshot.error)}</p>}
         {phase === 'completed' && snapshot.report.candidates === 0 && <p>No se encontraron candidatos por extensión.</p>}
         <ScanDetails report={snapshot.report} active={active} scanId={snapshot.id} />

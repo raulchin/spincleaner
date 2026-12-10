@@ -96,7 +96,10 @@ describe('Resultados de coincidencias', () => {
       expect(copy.querySelector('[data-icon="copy"]')).not.toBeNull()
       fireEvent.click(copy)
       await waitFor(() => expect(writeText).toHaveBeenCalledExactlyOnceWith('/fixture/track-0.wav'))
-      fireEvent.click(exact.getByRole('button', { name: 'Siguiente' }))
+      const pagination = within(exact.getByRole('navigation', { name: 'Páginas: Duplicados exactos' }))
+      expect(pagination.getByRole('status').textContent).toBe('Página 1 de 2')
+      fireEvent.click(pagination.getByRole('button', { name: 'Siguiente' }))
+      expect(pagination.getByRole('status').textContent).toBe('Página 2 de 2')
       expect(exact.getAllByRole('checkbox')).toHaveLength(4)
     } finally {
       Object.defineProperty(navigator, 'clipboard', { configurable: true, value: clipboard })

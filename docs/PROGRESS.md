@@ -471,3 +471,85 @@ Estado inicial: ninguna fase implementada. Registrar fecha, fase, cambios, prueb
   `cargo fmt --check`, `cargo clippy --locked --all-targets -- -D warnings`
   y `cargo test --locked` (47 aprobadas y 3 opcionales omitidas). No se usó
   música real ni se inició la fase 6.
+
+## 2026-12-02 — Barra de progreso del escaneo
+
+- La búsqueda inicial muestra un tramo azul indeterminado, animado solo
+  cuando no se ha solicitado reducir el movimiento. Durante el análisis,
+  el relleno usa los contadores reales. Se distingue la preparación de
+  resultados del escaneo completado, que conserva la barra llena.
+- En WebKitGTK/X11 aislado, con 194 archivos sintéticos, se midió un tramo
+  azul parcial durante el análisis y se confirmó el relleno al terminar.
+  Las pruebas de interfaz cubren también cancelación y error sin marcar la
+  sesión como completada.
+- Pasaron `npm run lint`, `npm run typecheck`, `npm test` (27/27),
+  `npm run build`, `npm run tauri -- build --debug --no-bundle -- --locked`,
+  `cargo fmt --check`, `cargo clippy --locked --all-targets -- -D warnings`
+  y `cargo test --locked` (47 aprobadas, 3 opcionales omitidas). Sin cambios
+  de backend ni permisos, sin música real ni avance a la fase 6.
+
+## 2026-12-10 — Fase 6: QA y empaquetado
+
+- Verificada la fase 5 con la suite actual, incluido el adaptador simulado
+  de papelera. La configuración específica de Linux activa el paquete
+  Debian, con dependencias explícitas de ALSA y glibc 2.39 además de las
+  bibliotecas GTK/WebKitGTK que añade Tauri. El procedimiento y la prueba
+  nativa quedan en [`QA.md`](QA.md).
+- Entorno: Linux Mint 22.2 x86_64, Intel Core Ultra 7 155H, glibc 2.39,
+  GTK 3.24.41, WebKitGTK 2.52.3, ALSA 1.2.11, Rust/Cargo 1.99.1 y
+  Node 24.12.0/npm 11.6.2 de NVM. `cargo metadata --locked --offline`
+  con filtro Linux confirma Rust 1.94 como mínimo máximo declarado.
+  Faltan `libxdo-dev`, `libayatana-appindicator3-dev`, `librsvg2-dev` y
+  `patchelf`. El portal de papelera de la sesión anuncia versión 1.
+  No se añadieron crates ni paquetes npm. Tauri, CLI y `tauri-build`
+  mantienen licencia Apache-2.0 o MIT. Para QA se usaron las herramientas
+  del sistema `python3-pyatspi` 2.46.1 (LGPL-2) y `python3-xlib` 0.33
+  (LGPL-2.1+); no se incluyen en el paquete.
+- Revisión de permisos: los diez comandos Rust registrados tienen
+  permisos explícitos en el manifiesto; la única capacidad es para
+  `main` local, con cinco permisos concretos de ventana. No se concede
+  IPC remoto, protocolo de archivos ni acceso de plugin al sistema
+  de archivos. La CSP restringe recursos por defecto y conexiones al IPC.
+  El selector autoriza la raíz en Rust; las otras operaciones de archivo
+  reciben IDs y revalidan identidad y ámbito. Se mantienen los límites
+  TOCTOU documentados en [`TRASH.md`](TRASH.md) y [`PLAYBACK.md`](PLAYBACK.md).
+- Pasaron `cargo fmt --check`, `cargo clippy --locked --offline
+  --all-targets -- -D warnings`, `cargo test --locked --offline`
+  (47 aprobadas) y `cargo test --locked --offline -- --ignored`
+  (3/3, con los seis formatos sintéticos, duplicados preparados y salida
+  ALSA nula). Pasaron `npm run lint`, `npm run typecheck`, `npm test` (27/27)
+  y `npm audit --audit-level=moderate` (sin hallazgos). También pasó
+  `cargo build --locked --offline --features custom-protocol`.
+- AT-SPI expuso los botones de paginación pero omitía el número de página.
+  Se convirtió el contador en un estado accesible de actualización
+  no intrusiva y se amplió la prueba frontend de paginación.
+- Pasó `npm run tauri -- build --debug -- --locked --offline`; ejecutó
+  `npm run build` y generó el `.deb` de depuración (69,44 MiB). El binario
+  extraído pasó la prueba nativa de 30.000 WAV en Xephyr/AT-SPI.
+  Tauri CLI 2.13.0 empaqueta `libgsttauriasset.so` 0.0.2 (MIT o Apache-2.0);
+  el SHA-256 del archivo coincidió con el fijado por el bundler. La función
+  `protocol-asset` está ausente del grafo de Cargo; el runtime no usa el
+  plugin empaquetado.
+- Pasó `npm run tauri -- build -- --locked --offline` con la configuración
+  final. Paquete de producción: `src-tauri/target/release/bundle/deb/SpinCleaner_0.1.0_amd64.deb`
+  (5,38 MiB). `dpkg-deb` verificó metadatos y contenido, las cuatro sumas
+  internas coincidieron, `desktop-file-validate` pasó y `ldd` resolvió todas
+  las bibliotecas del binario. `readelf` informó `GLIBC_2.39` como versión
+  máxima requerida. `apt-get -s install` resolvió el paquete sin instalar
+  ni eliminar otros paquetes. SHA-256 del artefacto:
+  `3391cf8a9ca75817ab63f8b389e10dc69ebaccd952f8309901d180db3b5430ca`.
+- Prueba nativa del binario **de producción** extraído, con Xephyr/X11 y
+  AT-SPI: se verificaron el enlace de salto, el foco del área principal,
+  el acceso al selector con Tab, el progreso con nombre accesible y la
+  paginación por teclado. Se analizaron 25.000 de los 30.000 WAV sintéticos,
+  con aviso por las 5.000 rutas omitidas. Una segunda sesión se canceló,
+  mostró resultados parciales y volvió a habilitar el selector.
+  Primera página: **2,654 s** desde confirmar la carpeta. Respuesta a
+  teclado: **30,2 ms** para plegar la barra lateral mientras escaneaba,
+  **137,9 ms** para la segunda página y **650,7 ms** hasta mostrar
+  la cancelación. Pico muestreado: **207,5 MiB RSS** del proceso principal
+  y **511,3 MiB PSS** del árbol con WebKit. Son observaciones de una
+  ejecución; la latencia se mide en AT-SPI y no en el pintado de pantalla.
+- Sin publicación, instalación del `.deb`, commits ni uso de la papelera
+  real o de música real. AppImage y RPM no se generaron; Windows y macOS
+  no se validaron por falta de entornos nativos. La fase 7 no se inició.

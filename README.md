@@ -1,7 +1,7 @@
 # SpinCleaner
 
-Aplicación de escritorio local para revisar duplicados musicales. La fase 5
-detecta duplicados exactos, muestra posibles coincidencias por metadatos
+Aplicación de escritorio local para revisar duplicados musicales. Detecta
+duplicados exactos, muestra posibles coincidencias por metadatos
 y permite escuchar pistas y enviar copias exactas a la papelera con confirmación.
 
 ## Escanear una carpeta
@@ -81,6 +81,9 @@ npm run build
 (cd src-tauri && cargo build --locked --offline --features custom-protocol)
 ./src-tauri/target/debug/spincleaner
 ```
+
+Para generar el paquete `.deb` de Linux Mint y repetir la prueba nativa con
+archivos sintéticos, consulta [QA y empaquetado](docs/QA.md).
 
 Para las fases y comandos del kit de OpenCode, consulta
 [`docs/ROADMAP.md`](docs/ROADMAP.md) y [`.opencode/commands/`](.opencode/commands/).

@@ -85,6 +85,50 @@ describe('Escáner', () => {
     expect(scanStatus).toHaveBeenCalledTimes(2)
   })
 
+  it('distingue la búsqueda, el avance medido y la finalización', async () => {
+    const analyzed = (analysisProcessed: number) => ({
+      ...running, report: { ...report, analysisTotal: 10, analysisProcessed },
+    })
+    vi.mocked(startScan).mockResolvedValueOnce(running)
+    vi.mocked(scanStatus)
+      .mockResolvedValueOnce(analyzed(0))
+      .mockResolvedValueOnce(analyzed(7))
+      .mockResolvedValueOnce(analyzed(10))
+      .mockResolvedValueOnce({ ...analyzed(10), phase: 'completed' })
+    render(<ScannerPanel />)
+
+    await select()
+    const progress = () => screen.getByRole<HTMLProgressElement>('progressbar')
+    expect(progress().hasAttribute('value')).toBe(false)
+    expect(screen.getByText('Buscando archivos…')).toBeDefined()
+    await tick(250)
+    expect(progress().getAttribute('value')).toBe('0')
+    await tick(250)
+    expect(progress().value).toBe(7)
+    expect(progress().max).toBe(10)
+    expect(screen.getByText('Analizando archivos: 7 de 10.')).toBeDefined()
+    await tick(250)
+    expect(screen.getByText('Preparando resultados…')).toBeDefined()
+    await tick(250)
+    expect(progress().value).toBe(progress().max)
+    expect(screen.getByRole('status').textContent).toBe('Escaneo completado.')
+  })
+
+  it('no muestra una barra completa si se interrumpe el escaneo sin candidatos', async () => {
+    vi.mocked(startScan).mockResolvedValueOnce(running)
+    const empty = { ...running, report: { ...running.report, analysisTotal: 0 } }
+    vi.mocked(scanStatus).mockResolvedValueOnce(empty)
+      .mockResolvedValueOnce({ ...empty, phase: 'failed', error: 'internal' })
+    render(<ScannerPanel />)
+    await select()
+    await tick(250)
+    expect(screen.getByRole('progressbar').hasAttribute('value')).toBe(false)
+    expect(screen.getByText('Preparando resultados…')).toBeDefined()
+    await tick(250)
+    expect(screen.queryByRole('progressbar')).toBeNull()
+    expect(screen.getByRole('status').textContent).toBe('El escaneo se interrumpió.')
+  })
+
   it('muestra un error al seleccionar y se recupera al reintentar', async () => {
     vi.mocked(startScan).mockRejectedValueOnce('folderUnreadable').mockResolvedValueOnce(running)
     vi.mocked(scanStatus).mockResolvedValueOnce({ ...running, phase: 'completed' })

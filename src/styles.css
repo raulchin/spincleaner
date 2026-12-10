@@ -110,7 +110,7 @@ h1 {
 .scan-controls, .scan-option { display: flex; align-items: center; gap: 0.75rem; }
 .scan-controls { flex-wrap: wrap; }
 .scan-option { min-height: 2.75rem; }
-.scan-option input, .scan-panel progress { accent-color: var(--accent); }
+.scan-option input { accent-color: var(--accent); }
 
 .scan-button {
   min-height: 2.75rem;
@@ -156,7 +156,33 @@ h1 {
 .scan-status:empty { position: absolute; }
 .scan-error { color: #ffb7b1; }
 .scan-path, .scan-paths { overflow-wrap: anywhere; }
-.scan-panel progress { width: 100%; }
+.scan-progress {
+  --progress-fill: #38bdf8;
+  appearance: none;
+  width: 100%;
+  height: 1rem;
+  overflow: hidden;
+  border: 1px solid #667482;
+  border-radius: 999px;
+  background: #262c36;
+}
+.scan-progress::-webkit-progress-bar { background: transparent; }
+.scan-progress::-webkit-progress-value { background: var(--progress-fill); border-radius: inherit; }
+.scan-progress::-moz-progress-bar { background: var(--progress-fill); border-radius: inherit; }
+.scan-progress:indeterminate::-moz-progress-bar { background: transparent; }
+.scan-progress:indeterminate {
+  background-image: linear-gradient(var(--progress-fill), var(--progress-fill));
+  background-position: center;
+  background-repeat: no-repeat;
+  background-size: 30% 100%;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .scan-progress:indeterminate { animation: scan-progress-sweep 1.2s ease-in-out infinite alternate; }
+}
+@keyframes scan-progress-sweep {
+  from { background-position: left; }
+  to { background-position: right; }
+}
 .scan-panel summary { cursor: pointer; }
 .scan-paths { list-style: disc inside; margin-block-start: 0.5rem; }
 

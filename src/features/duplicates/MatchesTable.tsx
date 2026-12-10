@@ -192,7 +192,7 @@ export function MatchesTable({ kind, groups, location, scanId, onTrash }: {
         </div>}
       {pages > 1 && <nav className="scan-controls" aria-label={`Páginas: ${title}`}>
         <button className="scan-button" type="button" disabled={!table.getCanPreviousPage()} onClick={() => table.previousPage()}>Anterior</button>
-        <span>Página {table.getState().pagination.pageIndex + 1} de {pages}</span>
+        <p role="status">Página {table.getState().pagination.pageIndex + 1} de {pages}</p>
         <button className="scan-button" type="button" disabled={!table.getCanNextPage()} onClick={() => table.nextPage()}>Siguiente</button>
       </nav>}
       <p role="status" className="scan-status scan-path">{clipboard}</p>
